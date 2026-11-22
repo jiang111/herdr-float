@@ -45,7 +45,7 @@ final class ScreenPlacer {
             offsets = all
             setTarget(screen)
         }
-        let off = offsets[String(screen.id)].flatMap { Self.decode($0, in: screen.visible) }
+        let off = offsets[String(screen.id)].flatMap { decodeOffset($0, in: screen.visible) }
         panel.setFrameOrigin(origin(size: panel.frame.size, offset: off, in: screen.visible))
     }
 
@@ -89,7 +89,7 @@ final class ScreenPlacer {
         let size = panel.frame.size
         let clamped = origin(size: size, offset: offset(of: panel.frame, in: drop.visible), in: drop.visible)
         let final = snapOrigin(frame: panel.frame, visible: drop.visible) ?? clamped
-        offsets[String(drop.id)] = Self.encode(offset(of: CGRect(origin: final, size: size), in: drop.visible))
+        offsets[String(drop.id)] = encodeOffset(offset(of: CGRect(origin: final, size: size), in: drop.visible))
         animate(to: final)
     }
 
@@ -105,19 +105,6 @@ final class ScreenPlacer {
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
             panel.animator().setFrame(NSRect(origin: point, size: panel.frame.size), display: true)
         }
-    }
-
-    /// 存成 [x, y, 是否按右边缘]
-    private static func encode(_ o: PanelOffset) -> [Double] {
-        [Double(o.x), Double(o.y), o.fromRight ? 1 : 0]
-    }
-
-    /// 老版本存的两元素数组是「到左边缘」：按标准卡片宽度换算，落在右半边的改成按右边缘
-    private static func decode(_ a: [Double], in visible: CGRect) -> PanelOffset? {
-        guard a.count >= 2 else { return nil }
-        if a.count >= 3 { return PanelOffset(x: a[0], y: a[1], fromRight: a[2] != 0) }
-        let frame = CGRect(x: visible.minX + a[0], y: visible.maxY - a[1] - 84, width: cardWidth, height: 84)
-        return offset(of: frame, in: visible)
     }
 
     private static func id(of screen: NSScreen) -> UInt32 {

@@ -1,12 +1,6 @@
 import AppKit
 import HerdrFloatCore
 
-/// 开机启动开关，由 LoginItem 实现。
-protocol LoginItemToggle: AnyObject {
-    var isEnabled: Bool { get }
-    func setEnabled(_ on: Bool)
-}
-
 /// 菜单栏图标：旁边显示进行中的数量和等你处理的「!N」（橙色）。
 /// 左键单击切换悬浮窗；右键打开菜单：当前任务（点一项跳过去）、悬浮窗与显示设置、开机启动、退出。
 @MainActor
@@ -24,11 +18,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let placer: ScreenPlacer
     private let prefs: Preferences
-    private let loginItem: LoginItemToggle?
+    private let loginItem: LoginItem
     private let actions: Actions
     private let maxMenuTasks = 12
 
-    init(placer: ScreenPlacer, prefs: Preferences, loginItem: LoginItemToggle?, actions: Actions) {
+    init(placer: ScreenPlacer, prefs: Preferences, loginItem: LoginItem, actions: Actions) {
         self.placer = placer
         self.prefs = prefs
         self.loginItem = loginItem
@@ -56,7 +50,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             title.append(NSAttributedString(string: " \(text.working)", attributes: [.font: font]))
         }
         if !text.blocked.isEmpty {
-            title.append(NSAttributedString(string: " \(text.blocked)", attributes: [.font: font, .foregroundColor: NSColor.systemOrange]))
+            title.append(NSAttributedString(string: " \(text.blocked)", attributes: [.font: font, .foregroundColor: TaskKind.blocked.nsColor]))
         }
         button.attributedTitle = title
         button.setAccessibilityLabel("Herdr：\(counts.working) 个进行中，\(counts.blocked) 个等你处理")
@@ -80,9 +74,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addPanelSettings(to: menu)
         menu.addItem(.separator())
-        if let loginItem {
-            menu.addItem(entry("开机启动", state: loginItem.isEnabled, action: #selector(loginClicked)))
-        }
+        menu.addItem(entry("开机启动", state: loginItem.isEnabled, action: #selector(loginClicked)))
         menu.addItem(NSMenuItem(title: "退出 Herdr Float", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
         item.button?.performClick(nil)
@@ -105,10 +97,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         for task in tasks.prefix(maxMenuTasks) {
             let parts = placeParts(task.place)
             var title = parts.title
-            if let since = task.since {
-                let elapsed = formatElapsed(now.timeIntervalSince(since))
-                title += task.kind == .finished ? " · \(elapsed)前" : " · \(elapsed)"
-            }
+            let elapsed = elapsedText(task, now: now)
+            if !elapsed.isEmpty { title += " · \(elapsed)" }
             let row = NSMenuItem(title: title, action: #selector(taskClicked(_:)), keyEquivalent: "")
             row.target = self
             row.representedObject = task.id
@@ -156,10 +146,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
         // 显示哪些任务
         let filterMenu = NSMenu()
-        for (index, label) in ["等你处理", "进行中", "刚完成"].enumerated() {
-            let on = [prefs.filter.blocked, prefs.filter.working, prefs.filter.finished][index]
-            let e = entry(label, state: on, action: #selector(filterClicked(_:)))
-            e.tag = index
+        for kind in TaskKind.allCases {
+            let on = [prefs.filter.blocked, prefs.filter.working, prefs.filter.finished][kind.rawValue]
+            let e = entry(kind.label, state: on, action: #selector(filterClicked(_:)))
+            e.tag = kind.rawValue
             filterMenu.addItem(e)
         }
         menu.addItem(submenu("显示哪些任务", filterMenu))
@@ -185,16 +175,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(entry("把悬浮窗放回右上角", state: nil, action: #selector(resetClicked)))
         menu.addItem(.separator())
         menu.addItem(submenu("透明度", opacityMenu()))
-        menu.addItem(entry("共享屏幕和截图时隐藏", state: prefs.hideWhenSharing, action: #selector(sharingClicked)))
-        menu.addItem(entry("等你处理超过 5 分钟再提醒", state: prefs.remindBlocked, action: #selector(remindClicked)))
+        // macOS 15.4 起，用 ScreenCaptureKit 的录屏 / 会议软件可能不认这个设置，没有公开 API 能完全挡住，所以叫「尽量」
+        menu.addItem(entry("截图和共享屏幕时尽量隐藏", state: prefs.hideWhenSharing, action: #selector(sharingClicked)))
     }
 
     /// 透明度：鼠标不在悬浮窗上时的两档 + 背景玻璃浓淡，拖动时悬浮窗实时变化
     private func opacityMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(note("鼠标不在悬浮窗上时："))
-        menu.addItem(slider("工作中", prefs.workingOpacity, 0.2...1) { [weak self] in self?.prefs.workingOpacity = $0 })
-        menu.addItem(slider("空闲", prefs.idleOpacity, 0.2...1) { [weak self] in self?.prefs.idleOpacity = $0 })
+        menu.addItem(slider("工作中", prefs.workingOpacity, minimumOpacity...1) { [weak self] in self?.prefs.workingOpacity = $0 })
+        menu.addItem(slider("空闲", prefs.idleOpacity, minimumOpacity...1) { [weak self] in self?.prefs.idleOpacity = $0 })
         menu.addItem(note("鼠标移上去或有等你处理的任务时不透明"))
         menu.addItem(.separator())
         menu.addItem(note("背景毛玻璃（文字不跟着变淡）："))
@@ -223,7 +213,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var remaining = 6
         Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { timer in
             MainActor.assumeIsolated {
-                button.contentTintColor = remaining % 2 == 0 ? .systemOrange : nil
+                button.contentTintColor = remaining % 2 == 0 ? TaskKind.blocked.nsColor : nil
                 remaining -= 1
                 if remaining < 0 {
                     button.contentTintColor = nil
@@ -247,14 +237,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private static func statusImage(_ kind: TaskKind) -> NSImage? {
-        let (name, color): (String, NSColor) = switch kind {
-        case .blocked: ("exclamationmark.circle.fill", .systemOrange)
-        case .working: ("circle.dotted.circle", .systemBlue)
-        case .finished: ("checkmark.circle.fill", .systemGreen)
-        }
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [kind.nsColor]))
+        return NSImage(systemSymbolName: kind.symbolName, accessibilityDescription: kind.label)?.withSymbolConfiguration(config)
     }
 
     // MARK: - 动作
@@ -297,10 +282,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func sharingClicked() { prefs.hideWhenSharing.toggle() }
-    @objc private func remindClicked() { prefs.remindBlocked.toggle() }
 
     @objc private func loginClicked() {
-        guard let loginItem else { return }
         loginItem.setEnabled(!loginItem.isEnabled)
     }
 }

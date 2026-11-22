@@ -2,7 +2,7 @@ import Foundation
 
 /// 开机启动：~/Library/LaunchAgents/local.herdr-float.plist（RunAtLoad，不 KeepAlive，从菜单退出后不会被拉起）。
 /// 打开时只写文件，不 bootstrap：bootstrap 会立刻再起一个实例；下次登录时 launchd 自己会加载。
-final class LoginItem: LoginItemToggle {
+final class LoginItem {
     static let label = "local.herdr-float"
 
     private var plistURL: URL {

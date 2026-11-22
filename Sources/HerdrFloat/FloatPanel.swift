@@ -27,7 +27,6 @@ final class HoverState: ObservableObject {
 final class FloatPanel: NSPanel {
     var onContentSizeChange: ((CGSize) -> Void)?
     var onRowClick: ((String) -> Void)?
-    var onHideRequest: (() -> Void)?
     var onDragEnd: (() -> Void)?
 
     let hover = HoverState()
@@ -86,7 +85,6 @@ final class FloatPanel: NSPanel {
             prefs: prefs,
             hover: hover,
             onClick: { [weak self] address in self?.onRowClick?(address) },
-            onHide: { [weak self] in self?.onHideRequest?() },
             onSize: { [weak self] size in self?.fit(to: size) }
         )
         hosting = DraggableHostingView(rootView: root)

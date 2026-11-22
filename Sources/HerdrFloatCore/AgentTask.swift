@@ -1,11 +1,41 @@
 import Foundation
 
-public enum TaskKind: Int, Comparable {
+public enum TaskKind: Int, Comparable, CaseIterable {
     case blocked = 0   // 等你处理
     case working = 1   // 正在运行
     case finished = 2  // 刚完成，你还没看
 
     public static func < (a: TaskKind, b: TaskKind) -> Bool { a.rawValue < b.rawValue }
+
+    /// 菜单里用的全称
+    public var label: String {
+        switch self {
+        case .blocked: return "等你处理"
+        case .working: return "进行中"
+        case .finished: return "刚完成"
+        }
+    }
+
+    /// 顶栏计数、迷你胶囊里用的短称
+    public var shortLabel: String {
+        self == .blocked ? "等你" : label
+    }
+
+    /// SF Symbol（悬浮窗里的「进行中」用系统转圈，不用这个）
+    public var symbolName: String {
+        switch self {
+        case .blocked: return "exclamationmark.circle.fill"
+        case .working: return "circle.dotted.circle"
+        case .finished: return "checkmark.circle.fill"
+        }
+    }
+}
+
+/// 行和菜单里的用时：进行中 / 等你处理是「3分12秒」，刚完成是「3分12秒前」，没有时间是空串
+public func elapsedText(_ task: AgentTask, now: Date) -> String {
+    guard let since = task.since else { return "" }
+    let text = formatElapsed(now.timeIntervalSince(since))
+    return task.kind == .finished ? "\(text)前" : text
 }
 
 /// 悬浮窗里的一行。

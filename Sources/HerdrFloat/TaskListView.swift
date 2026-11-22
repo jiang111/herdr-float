@@ -4,7 +4,7 @@ import SwiftUI
 
 // 视觉规格（按 apple-design 定）：
 // - 卡片：宽 320，连续圆角 14，系统材质 + 0.5pt 描边，跟随系统深浅色
-// - 顶栏 28pt：「Herdr」+ 各状态计数 + 隐藏按钮（不用记快捷键也能收起）
+// - 顶栏 28pt：「Herdr」+ 各状态计数
 // - 行 50pt：左侧状态符号（等你=橙色感叹号，运行=系统小转圈，完成=绿色对勾，不只靠颜色区分），
 //   主标题用最具体的标签名，第二行是「空间 · 进度」；行之间不用分割线，用间距和悬停/按下的圆角高亮
 // - 列表增删用临界阻尼弹簧（response 0.35，damping 1），系统开了「减弱动态效果」就只淡入淡出
@@ -29,7 +29,6 @@ struct TaskListView: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var hover: HoverState
     var onClick: (String) -> Void
-    var onHide: () -> Void
     var onSize: (CGSize) -> Void
 
     var body: some View {
@@ -49,7 +48,7 @@ struct TaskListView: View {
         } else if prefs.style == .mini && !hover.inside {
             MiniCapsule(counts: countTasks(tasks))
         } else {
-            Card(tasks: tasks, layout: prefs.style == .large ? .large : .standard, onClick: onClick, onHide: onHide)
+            Card(tasks: tasks, layout: prefs.style == .large ? .large : .standard, onClick: onClick)
         }
     }
 }
@@ -60,12 +59,11 @@ private struct Card: View {
     let tasks: [AgentTask]
     let layout: CardLayout
     let onClick: (String) -> Void
-    let onHide: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            Header(tasks: tasks, onHide: onHide)
+            Header(tasks: tasks)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 rows(now: context.date)
             }
@@ -101,7 +99,6 @@ private struct Card: View {
 
 private struct Header: View {
     let tasks: [AgentTask]
-    let onHide: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -109,35 +106,20 @@ private struct Header: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)
-            count(.blocked, "等你", .orange)
-            count(.working, "进行中", .blue)
-            count(.finished, "完成", .green)
-            Button(action: onHide) {
-                Image(systemName: "minus")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16, height: 16)
-                    .background(Circle().fill(Color.primary.opacity(0.08)))
+            ForEach(TaskKind.allCases, id: \.self) { kind in
+                let n = tasks.filter { $0.kind == kind }.count
+                if n > 0 {
+                    HStack(spacing: 3) {
+                        Circle().fill(kind.color).frame(width: 5, height: 5)
+                        Text("\(n) \(kind.shortLabel)")
+                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            .help("隐藏（⌃⌥H）")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 10)
+        .padding(.horizontal, 14)
         .frame(height: headerHeight)
-    }
-
-    @ViewBuilder
-    private func count(_ kind: TaskKind, _ label: String, _ color: Color) -> some View {
-        let n = tasks.filter { $0.kind == kind }.count
-        if n > 0 {
-            HStack(spacing: 3) {
-                Circle().fill(color).frame(width: 5, height: 5)
-                Text("\(n) \(label)")
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 }
 
@@ -204,11 +186,7 @@ private struct TaskRow: View {
         return "\(space) · \(task.detail)"
     }
 
-    private var elapsed: String {
-        guard let since = task.since else { return "" }
-        let text = formatElapsed(now.timeIntervalSince(since))
-        return task.kind == .finished ? "\(text)前" : text
-    }
+    private var elapsed: String { elapsedText(task, now: now) }
 }
 
 /// 程序图标；单色图标（currentColor）当模板图，跟随文字颜色，深色下不会是黑的
@@ -232,27 +210,34 @@ private struct MiniCapsule: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            chip(counts.blocked, "exclamationmark.circle.fill", .orange, "等你")
-            chip(counts.working, "circle.dotted.circle", .blue, "进行中")
-            chip(counts.finished, "checkmark.circle.fill", .green, "完成")
+            ForEach(TaskKind.allCases, id: \.self) { kind in chip(kind) }
         }
         .padding(.horizontal, 14)
         .frame(height: 34)
         .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
         .fixedSize()
-        .help("等你处理 \(counts.blocked) · 进行中 \(counts.working) · 刚完成 \(counts.finished)")
+        .help(TaskKind.allCases.map { "\($0.label) \(count($0))" }.joined(separator: " · "))
+    }
+
+    private func count(_ kind: TaskKind) -> Int {
+        switch kind {
+        case .blocked: return counts.blocked
+        case .working: return counts.working
+        case .finished: return counts.finished
+        }
     }
 
     @ViewBuilder
-    private func chip(_ n: Int, _ symbol: String, _ color: Color, _ label: String) -> some View {
+    private func chip(_ kind: TaskKind) -> some View {
+        let n = count(kind)
         if n > 0 {
             HStack(spacing: 5) {
-                Image(systemName: symbol)
+                Image(systemName: kind.symbolName)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(color)
+                    .foregroundStyle(kind.color)
                 Text("\(n)")
                     .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
-                Text(label)
+                Text(kind.shortLabel)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
             }
@@ -264,20 +249,15 @@ private struct StatusGlyph: View {
     let kind: TaskKind
 
     var body: some View {
-        switch kind {
-        case .blocked:
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.system(size: 14))
-                .foregroundStyle(.white, .orange)
-        case .working:
+        if kind == .working {
             ProgressView()
                 .controlSize(.small)
                 .scaleEffect(0.75)
                 .frame(width: 16, height: 16)
-        case .finished:
-            Image(systemName: "checkmark.circle.fill")
+        } else {
+            Image(systemName: kind.symbolName)
                 .font(.system(size: 14))
-                .foregroundStyle(.white, .green)
+                .foregroundStyle(.white, kind.color)
         }
     }
 }

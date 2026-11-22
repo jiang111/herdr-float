@@ -18,6 +18,7 @@ final class CoreFeedTests: XCTestCase {
         unsetenv("FAKE_HC_COUNT")
         unsetenv("FAKE_HC_STALL")
         unsetenv("FAKE_HC_SLOWGET")
+        unsetenv("FAKE_HC_QUICKREMOVE")
         try? FileManager.default.removeItem(at: tempDir)
     }
 
@@ -70,6 +71,17 @@ final class CoreFeedTests: XCTestCase {
         wait(0.25) { false }
         XCTAssertNotNil(feed.terminals["t1"])
         wait(1.5) { false }
+        XCTAssertNil(feed.terminals["t1"])
+    }
+
+    /// removed 紧跟在 status 事件后（还在 100ms 合并窗口里）：排队中的刷新要取消，终端不能复活
+    func testRemovedDuringDebounceCancelsRefetch() throws {
+        setenv("FAKE_HC_QUICKREMOVE", "1", 1)
+        let feed = CoreFeed(hcPath: try fakeHC())
+        self.feed = feed
+        feed.start()
+        wait(1.2) { false }
+        XCTAssertTrue(feed.connected)
         XCTAssertNil(feed.terminals["t1"])
     }
 

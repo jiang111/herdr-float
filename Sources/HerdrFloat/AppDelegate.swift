@@ -8,7 +8,6 @@ import UserNotifications
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let feed = CoreFeed()
     private let prefs = Preferences()
-    private let defaults = UserDefaults.standard
     private let loginItem = LoginItem()
     private var panel: FloatPanel!
     private var placer: ScreenPlacer!
@@ -16,19 +15,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var hotKey: HotKey!
     private var subscriptions: Set<AnyCancellable> = []
 
-    /// 用户手动隐藏（菜单、快捷键、隐藏按钮），重启后保持
-    private var isHidden: Bool {
-        get { defaults.bool(forKey: "hidden") }
-        set { defaults.set(newValue, forKey: "hidden") }
-    }
-    /// 「没有任务时自动隐藏」生效期间，用户又手动叫出来看一眼：这次先不自动藏，直到有任务出现
-    private var userPeek = false
+    /// 「没有任务时自动隐藏」生效期间被手动叫出来看一眼：这次先不藏，直到有任务出现（只在内存里）
+    private var peek = false
     private var panelShown = false
     /// 已经提醒过的「卡住」（reminderKey），每次卡住只提醒一次
     private var reminded: Set<String> = []
     private var reminderTimer: Timer?
-    private let remindAfter: TimeInterval = 300
-    private var notificationsRequested = false
+
+    /// 显示状态：手动隐藏（持久化，存在 Preferences）+ 看一眼
+    private var visibility: VisibilityState {
+        get { VisibilityState(userHidden: prefs.userHidden, peek: peek) }
+        set {
+            prefs.userHidden = newValue.userHidden
+            peek = newValue.peek
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 单实例：手动双击加开机启动可能起两个。只让后启动的退出，两个同时起也只会退一个
@@ -43,16 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return
         }
         // 首次启动默认打开开机启动
-        if !defaults.bool(forKey: "loginItemInitialized") {
+        if !prefs.loginItemInitialized {
             loginItem.setEnabled(true)
-            defaults.set(true, forKey: "loginItemInitialized")
+            prefs.loginItemInitialized = true
         }
 
         panel = FloatPanel(feed: feed, prefs: prefs)
         placer = ScreenPlacer(panel: panel)
         panel.onContentSizeChange = { [weak self] _ in self?.placer.place() }
         panel.onRowClick = { address in Jump.to(terminal: address) }
-        panel.onHideRequest = { [weak self] in self?.setHidden(true) }
         panel.onDragEnd = { [weak self] in self?.placer.userDidDrag() }
 
         statusMenu = StatusMenu(
@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             .store(in: &subscriptions)
 
         UNUserNotificationCenter.current().delegate = self
+        requestNotificationPermission()
         reminderTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkReminders() }
         }
@@ -90,10 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     /// 悬浮窗隐藏时再双击 App（或 open 一次）：把它叫出来
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !panelShown {
-            userPeek = true
-            setHidden(false)
-        }
+        if !panelShown { toggle() }
         return false
     }
 
@@ -112,8 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func checkReminders() {
         let blocked = classify(Array(feed.terminals.values)).filter { $0.kind == .blocked }
         reminded = reminded.intersection(blocked.map(reminderKey))  // 不再卡着的就忘掉
-        guard prefs.remindBlocked else { return }
-        let due = dueReminders(blocked, now: Date(), after: remindAfter, reminded: reminded)
+        let due = dueReminders(blocked, now: Date(), after: blockedReminderDelay, reminded: reminded)
         guard !due.isEmpty else { return }
         due.forEach { reminded.insert(reminderKey($0)) }
         statusMenu.flash()
@@ -123,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func postReminder(_ task: AgentTask) {
         let parts = placeParts(task.place)
         let content = UNMutableNotificationContent()
-        content.title = "⚠️ \(task.appName) 等你处理超过 5 分钟"
+        content.title = blockedReminderTitle(appName: task.appName)
         content.subtitle = [parts.space, parts.title].compactMap { $0 }.joined(separator: " › ")
         content.body = task.detail
         content.sound = .default
@@ -159,35 +156,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         panel.levels = prefs.opacityLevels
         panel.glassOpacity = prefs.glassOpacity
         panel.sharingType = prefs.hideWhenSharing ? .none : .readOnly
-        if prefs.remindBlocked && !notificationsRequested {
-            notificationsRequested = true
-            requestNotificationPermission()
-        }
-        if !tasks.isEmpty { userPeek = false }
+        if !tasks.isEmpty { peek = false }
         applyVisibility(tasks: tasks)
     }
 
     private func applyVisibility(tasks: [AgentTask]) {
-        let idleHide = prefs.idleBehavior == .autoHide && feed.connected && tasks.isEmpty && !userPeek
-        let show = !isHidden && !idleHide
+        let show = shouldShowPanel(visibility, autoHide: prefs.idleBehavior == .autoHide, connected: feed.connected, hasTasks: !tasks.isEmpty)
         guard show != panelShown else { return }
         panelShown = show
         if show { placer.place() }
         panel.setVisible(show)
     }
 
+    /// 快捷键、菜单栏图标、菜单项、重开 App 都走这里（规则见 toggledVisibility）
     private func toggle() {
-        if panelShown {
-            setHidden(true)
-        } else {
-            userPeek = true
-            setHidden(false)
-        }
-    }
-
-    private func setHidden(_ hidden: Bool) {
-        isHidden = hidden
-        if hidden { userPeek = false }
-        applyVisibility(tasks: visibleTasks())
+        let tasks = visibleTasks()
+        visibility = toggledVisibility(visibility, shown: panelShown, autoHide: prefs.idleBehavior == .autoHide, connected: feed.connected, hasTasks: !tasks.isEmpty)
+        applyVisibility(tasks: tasks)
     }
 }

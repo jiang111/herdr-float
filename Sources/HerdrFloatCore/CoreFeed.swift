@@ -14,7 +14,8 @@ public final class CoreFeed: ObservableObject {
     private var process: Process?
     private var buffer = Data()
     private var attempt = 0
-    private var pending: Set<String> = []
+    /// 合并窗口里排队的刷新，removed 时要能取消
+    private var pending: [String: DispatchWorkItem] = [:]
     private var stopped = false
     private var lastActivity = Date()
     private var watchdog: Timer?
@@ -134,6 +135,7 @@ public final class CoreFeed: ObservableObject {
             connected = true
         case let .event(type, address, _):
             if type == "removed" {
+                pending.removeValue(forKey: address)?.cancel()
                 generation[address, default: 0] += 1
                 terminals[address] = nil
             } else {
@@ -145,15 +147,16 @@ public final class CoreFeed: ObservableObject {
     }
 
     private func refresh(_ address: String) {
-        guard !pending.contains(address) else { return }
-        pending.insert(address)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+        guard pending[address] == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.pending.remove(address)
+                self.pending[address] = nil
                 self.fetch(address)
             }
         }
+        pending[address] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
     }
 
     private func fetch(_ address: String) {
