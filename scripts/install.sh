@@ -27,6 +27,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 codesign --force -s - "$APP"
 pkill -x HerdrFloat || true
-sleep 0.5
+# 等旧进程真的退出，否则新进程会被单实例保护挡掉
+for _ in $(seq 1 50); do pgrep -x HerdrFloat >/dev/null || break; sleep 0.1; done
 open "$APP"
 echo "已安装并启动：$APP"

@@ -27,20 +27,35 @@ final class ScreenMathTests: XCTestCase {
 
     func testOriginClampedInsideVisible() {
         let size = CGSize(width: 320, height: 100)
-        let o = origin(size: size, offset: CGPoint(x: 5000, y: 5000), in: main.visible)
+        let o = origin(size: size, offset: PanelOffset(x: 5000, y: 5000, fromRight: false), in: main.visible)
         XCTAssertLessThanOrEqual(o.x + size.width, main.visible.maxX)
         XCTAssertGreaterThanOrEqual(o.y, main.visible.minY)
-        let neg = origin(size: size, offset: CGPoint(x: -500, y: -500), in: main.visible)
+        let neg = origin(size: size, offset: PanelOffset(x: -500, y: -500, fromRight: true), in: main.visible)
         XCTAssertGreaterThanOrEqual(neg.x, main.visible.minX)
         XCTAssertLessThanOrEqual(neg.y + size.height, main.visible.maxY)
     }
 
     func testTopLeftStaysWhenHeightChanges() {
-        let off = CGPoint(x: 40, y: 60)
+        let off = PanelOffset(x: 40, y: 60, fromRight: false)
         let a = origin(size: CGSize(width: 320, height: 100), offset: off, in: main.visible)
         let b = origin(size: CGSize(width: 320, height: 300), offset: off, in: main.visible)
         XCTAssertEqual(a.y + 100, b.y + 300)
         XCTAssertEqual(a.x, b.x)
+    }
+
+    /// 靠右的窗口变宽（迷你胶囊展开）时右边缘不动，往左长
+    func testRightAnchoredKeepsRightEdge() {
+        let off = PanelOffset(x: 24, y: 24, fromRight: true)
+        let small = origin(size: CGSize(width: 50, height: 28), offset: off, in: main.visible)
+        let wide = origin(size: CGSize(width: 320, height: 84), offset: off, in: main.visible)
+        XCTAssertEqual(small.x + 50, wide.x + 320)
+        XCTAssertEqual(small.x + 50, main.visible.maxX - 24)
+    }
+
+    /// 窗口在屏幕右半边就按右边缘记，左半边按左边缘记
+    func testOffsetPicksNearerSide() {
+        XCTAssertEqual(offset(of: CGRect(x: 1100, y: 800, width: 320, height: 84), in: main.visible), PanelOffset(x: 92, y: 60, fromRight: true))
+        XCTAssertEqual(offset(of: CGRect(x: 100, y: 800, width: 320, height: 84), in: main.visible), PanelOffset(x: 100, y: 60, fromRight: false))
     }
 
     // 拖完松手后的决定：目标屏在线就改成落点屏；目标屏被拔掉（正临时放在主屏）就只存偏移、不改目标

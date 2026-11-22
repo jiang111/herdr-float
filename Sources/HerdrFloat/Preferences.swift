@@ -6,6 +6,8 @@ import HerdrFloatCore
 final class Preferences: ObservableObject {
     enum IdleBehavior: String { case capsule, autoHide }
     enum Appearance: String { case system, light, dark }
+    /// 迷你：只显示计数的胶囊，鼠标移上去展开；标准：320 宽两行；大：420 宽三行
+    enum Style: String { case mini, standard, large }
 
     private let defaults = UserDefaults.standard
 
@@ -25,12 +27,35 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(appearance.rawValue, forKey: "appearance") }
     }
 
+    @Published var style: Style {
+        didSet { defaults.set(style.rawValue, forKey: "style") }
+    }
+
+    /// 鼠标不在悬浮窗上时变淡（有等你处理的任务时不淡）
+    @Published var dimWhenIdle: Bool {
+        didSet { defaults.set(dimWhenIdle, forKey: "dimWhenIdle") }
+    }
+
+    /// 共享屏幕、录屏、截图时不出现
+    @Published var hideWhenSharing: Bool {
+        didSet { defaults.set(hideWhenSharing, forKey: "hideWhenSharing") }
+    }
+
+    /// 等你处理超过 5 分钟还没理：菜单栏图标闪一下，再发一次通知
+    @Published var remindBlocked: Bool {
+        didSet { defaults.set(remindBlocked, forKey: "remindBlocked") }
+    }
+
     init() {
         let store = UserDefaults.standard
         func flag(_ key: String) -> Bool { store.object(forKey: key) as? Bool ?? true }
         filter = TaskFilter(blocked: flag("showBlocked"), working: flag("showWorking"), finished: flag("showFinished"))
         idleBehavior = IdleBehavior(rawValue: store.string(forKey: "idleBehavior") ?? "") ?? .capsule
         appearance = Appearance(rawValue: store.string(forKey: "appearance") ?? "") ?? .system
+        style = Style(rawValue: store.string(forKey: "style") ?? "") ?? .standard
+        dimWhenIdle = flag("dimWhenIdle")
+        hideWhenSharing = flag("hideWhenSharing")
+        remindBlocked = flag("remindBlocked")
     }
 
     var nsAppearance: NSAppearance? {

@@ -14,17 +14,24 @@ enum Jump {
         }
     }
 
-    private static func run(_ path: String, _ arguments: [String]) {
+    /// 最多等 timeout 秒，卡住就杀掉，不耽误后面把 Herdr 拉到前台
+    private static func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 3) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = arguments
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
+        let done = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in done.signal() }
         do {
             try p.run()
-            p.waitUntilExit()
         } catch {
             NSLog("HerdrFloat: 执行 \(path) 失败：\(error)")
+            return
+        }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            NSLog("HerdrFloat: \(path) 超过 \(Int(timeout)) 秒没结束，已终止")
+            p.terminate()
         }
     }
 }

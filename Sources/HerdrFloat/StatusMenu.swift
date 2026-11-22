@@ -132,6 +132,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         toggleItem.target = self
         menu.addItem(toggleItem)
 
+        // 样式
+        let styleMenu = NSMenu()
+        for (style, label) in [(Preferences.Style.mini, "迷你（鼠标移上去展开）"), (.standard, "标准"), (.large, "大")] {
+            let e = entry(label, state: prefs.style == style, action: #selector(styleClicked(_:)))
+            e.representedObject = style.rawValue
+            styleMenu.addItem(e)
+        }
+        menu.addItem(submenu("样式", styleMenu))
+
         // 显示在哪块屏
         let screensMenu = NSMenu()
         let screens = placer.screens
@@ -172,6 +181,26 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(submenu("外观", appearanceMenu))
 
         menu.addItem(entry("把悬浮窗放回右上角", state: nil, action: #selector(resetClicked)))
+        menu.addItem(.separator())
+        menu.addItem(entry("鼠标不在时变淡", state: prefs.dimWhenIdle, action: #selector(dimClicked)))
+        menu.addItem(entry("共享屏幕和截图时隐藏", state: prefs.hideWhenSharing, action: #selector(sharingClicked)))
+        menu.addItem(entry("等你处理超过 5 分钟再提醒", state: prefs.remindBlocked, action: #selector(remindClicked)))
+    }
+
+    /// 菜单栏图标闪几下橙色：等你处理超时的提醒
+    func flash() {
+        guard let button = item.button else { return }
+        var remaining = 6
+        Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { timer in
+            MainActor.assumeIsolated {
+                button.contentTintColor = remaining % 2 == 0 ? .systemOrange : nil
+                remaining -= 1
+                if remaining < 0 {
+                    button.contentTintColor = nil
+                    timer.invalidate()
+                }
+            }
+        }
     }
 
     private func entry(_ title: String, state: Bool?, action: Selector) -> NSMenuItem {
@@ -231,6 +260,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func resetClicked() { actions.resetPosition() }
+
+    @objc private func styleClicked(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let value = Preferences.Style(rawValue: raw) else { return }
+        prefs.style = value
+    }
+
+    @objc private func dimClicked() { prefs.dimWhenIdle.toggle() }
+    @objc private func sharingClicked() { prefs.hideWhenSharing.toggle() }
+    @objc private func remindClicked() { prefs.remindBlocked.toggle() }
 
     @objc private func loginClicked() {
         guard let loginItem else { return }

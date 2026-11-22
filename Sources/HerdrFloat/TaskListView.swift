@@ -12,13 +12,22 @@ import SwiftUI
 let cardWidth: CGFloat = 320
 let cardRadius: CGFloat = 14
 let headerHeight: CGFloat = 28
-let rowHeight: CGFloat = 50
 let maxVisibleRows = 6
 private let listPadding: CGFloat = 6
+
+/// 标准：320 宽、每行两行字；大：380 宽，标题行带空间名，进度原文最多两行
+struct CardLayout {
+    let width: CGFloat
+    let rowHeight: CGFloat
+    let large: Bool
+    static let standard = CardLayout(width: cardWidth, rowHeight: 50, large: false)
+    static let large = CardLayout(width: 380, rowHeight: 62, large: true)
+}
 
 struct TaskListView: View {
     @ObservedObject var feed: CoreFeed
     @ObservedObject var prefs: Preferences
+    @ObservedObject var hover: HoverState
     var onClick: (String) -> Void
     var onHide: () -> Void
     var onSize: (CGSize) -> Void
@@ -37,8 +46,10 @@ struct TaskListView: View {
             CapsuleLabel(text: "Herdr · 未连接", symbol: "bolt.horizontal.circle", tint: .secondary)
         } else if tasks.isEmpty {
             CapsuleLabel(text: "Herdr · 空闲", symbol: "checkmark.circle", tint: .green)
+        } else if prefs.style == .mini && !hover.inside {
+            MiniCapsule(counts: countTasks(tasks))
         } else {
-            Card(tasks: tasks, onClick: onClick, onHide: onHide)
+            Card(tasks: tasks, layout: prefs.style == .large ? .large : .standard, onClick: onClick, onHide: onHide)
         }
     }
 }
@@ -47,6 +58,7 @@ struct TaskListView: View {
 
 private struct Card: View {
     let tasks: [AgentTask]
+    let layout: CardLayout
     let onClick: (String) -> Void
     let onHide: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,7 +70,7 @@ private struct Card: View {
                 rows(now: context.date)
             }
         }
-        .frame(width: cardWidth)
+        .frame(width: layout.width)
         .overlay(
             RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
@@ -70,7 +82,7 @@ private struct Card: View {
     private func rows(now: Date) -> some View {
         let stack = VStack(spacing: 2) {
             ForEach(tasks) { task in
-                Button { onClick(task.id) } label: { TaskRow(task: task, now: now) }
+                Button { onClick(task.id) } label: { TaskRow(task: task, now: now, layout: layout) }
                     .buttonStyle(RowButtonStyle())
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
@@ -80,7 +92,7 @@ private struct Card: View {
 
         if tasks.count > maxVisibleRows {
             ScrollView(.vertical, showsIndicators: false) { stack }
-                .frame(height: CGFloat(maxVisibleRows) * (rowHeight + 2) + listPadding)
+                .frame(height: CGFloat(maxVisibleRows) * (layout.rowHeight + 2) + listPadding)
         } else {
             stack
         }
@@ -134,38 +146,55 @@ private struct Header: View {
 private struct TaskRow: View {
     let task: AgentTask
     let now: Date
+    let layout: CardLayout
 
     var body: some View {
         let parts = placeParts(task.place)
-        HStack(spacing: 10) {
+        HStack(alignment: layout.large ? .top : .center, spacing: 10) {
             StatusGlyph(kind: task.kind)
                 .frame(width: 16)
+                .padding(.top, layout.large ? 2 : 0)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Image(nsImage: AgentIcon.image(task.iconKey))
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 13, height: 13)
+                    AgentIconView(key: task.iconKey)
                     Text(parts.title)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: layout.large ? 13 : 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                    if layout.large, let space = parts.space, !space.isEmpty {
+                        Text(space)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                     Spacer(minLength: 6)
                     Text(elapsed)
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .layoutPriority(1)
                 }
-                Text(subtitle(parts))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if layout.large {
+                    // 大：进度原文最多两行
+                    Text(task.detail)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.primary.opacity(0.8))
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(subtitle(parts))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
+            .padding(.vertical, layout.large ? 8 : 0)
         }
         .padding(.horizontal, 8)
-        .frame(height: rowHeight)
+        .frame(height: layout.rowHeight, alignment: layout.large ? .top : .center)
         .contentShape(Rectangle())
         .help("\(task.appName) · \(task.place)\n\(task.detail)")
     }
@@ -179,6 +208,55 @@ private struct TaskRow: View {
         guard let since = task.since else { return "" }
         let text = formatElapsed(now.timeIntervalSince(since))
         return task.kind == .finished ? "\(text)前" : text
+    }
+}
+
+/// 程序图标；单色图标（currentColor）当模板图，跟随文字颜色，深色下不会是黑的
+private struct AgentIconView: View {
+    let key: String
+
+    var body: some View {
+        let icon = AgentIcon.image(key)
+        Image(nsImage: icon.image)
+            .renderingMode(icon.template ? .template : .original)
+            .resizable()
+            .interpolation(.high)
+            .foregroundStyle(.secondary)
+            .frame(width: 13, height: 13)
+    }
+}
+
+/// 迷你：只显示各状态数量的胶囊，鼠标移上去展开成标准卡片
+private struct MiniCapsule: View {
+    let counts: TaskCounts
+
+    var body: some View {
+        HStack(spacing: 12) {
+            chip(counts.blocked, "exclamationmark.circle.fill", .orange, "等你")
+            chip(counts.working, "circle.dotted.circle", .blue, "进行中")
+            chip(counts.finished, "checkmark.circle.fill", .green, "完成")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+        .fixedSize()
+        .help("等你处理 \(counts.blocked) · 进行中 \(counts.working) · 刚完成 \(counts.finished)")
+    }
+
+    @ViewBuilder
+    private func chip(_ n: Int, _ symbol: String, _ color: Color, _ label: String) -> some View {
+        if n > 0 {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(color)
+                Text("\(n)")
+                    .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                Text(label)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -243,25 +321,31 @@ private struct CapsuleLabel: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.primary)
         }
-        .padding(.horizontal, 12)
-        .frame(height: 28)
+        .padding(.horizontal, 14)
+        .frame(height: 32)
         .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
         .fixedSize()
     }
 }
 
 /// Herdr 的程序图标：~/.config/herdr-app/icons/<key>.svg，找不到用 agent.svg。
+/// 用 currentColor 的单色图标标成模板图。
 enum AgentIcon {
-    private static var cache: [String: NSImage] = [:]
+    private static var cache: [String: (image: NSImage, template: Bool)] = [:]
 
-    static func image(_ key: String) -> NSImage {
+    static func image(_ key: String) -> (image: NSImage, template: Bool) {
         if let hit = cache[key] { return hit }
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/herdr-app/icons")
-        let image = NSImage(contentsOf: dir.appendingPathComponent("\(key).svg"))
-            ?? NSImage(contentsOf: dir.appendingPathComponent("agent.svg"))
-            ?? NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil)
-            ?? NSImage()
-        cache[key] = image
-        return image
+        var result: (image: NSImage, template: Bool) = (NSImage(systemSymbolName: "sparkle", accessibilityDescription: nil) ?? NSImage(), true)
+        for name in [key, "agent"] {
+            let url = dir.appendingPathComponent("\(name).svg")
+            if let image = NSImage(contentsOf: url) {
+                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                result = (image, svgUsesCurrentColor(text))
+                break
+            }
+        }
+        cache[key] = result
+        return result
     }
 }

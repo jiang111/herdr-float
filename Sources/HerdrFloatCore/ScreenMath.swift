@@ -24,11 +24,24 @@ public func pickScreen(savedID: UInt32?, savedName: String?, among screens: [Scr
 
 private let margin: CGFloat = 24
 
-/// 偏移（相对可见区域左上角，x 向右、y 向下）→ 窗口原点（AppKit 左下角坐标）。
-/// 没有偏移时放右上角；结果夹在可见区域内。
-public func origin(size: CGSize, offset: CGPoint?, in visible: CGRect) -> CGPoint {
-    let off = offset ?? CGPoint(x: visible.width - size.width - margin, y: margin)
-    let x = visible.minX + off.x
+/// 面板相对可见区域的位置：y 是到顶边的距离；x 是到左边或右边的距离（fromRight）。
+/// 靠右的面板按右边缘记，变宽时往左长（迷你胶囊展开时右边不动）。
+public struct PanelOffset: Equatable {
+    public var x: CGFloat
+    public var y: CGFloat
+    public var fromRight: Bool
+
+    public init(x: CGFloat, y: CGFloat, fromRight: Bool) {
+        self.x = x
+        self.y = y
+        self.fromRight = fromRight
+    }
+}
+
+/// 偏移 → 窗口原点（AppKit 左下角坐标）。没有偏移时放右上角；结果夹在可见区域内。
+public func origin(size: CGSize, offset: PanelOffset?, in visible: CGRect) -> CGPoint {
+    let off = offset ?? PanelOffset(x: margin, y: margin, fromRight: true)
+    let x = off.fromRight ? visible.maxX - off.x - size.width : visible.minX + off.x
     let y = visible.maxY - off.y - size.height
     return CGPoint(
         x: min(max(x, visible.minX), visible.maxX - size.width),
@@ -36,9 +49,14 @@ public func origin(size: CGSize, offset: CGPoint?, in visible: CGRect) -> CGPoin
     )
 }
 
-/// 窗口 frame → 相对可见区域左上角的偏移，是 origin 的逆运算。
-public func offset(of frame: CGRect, in visible: CGRect) -> CGPoint {
-    CGPoint(x: frame.minX - visible.minX, y: visible.maxY - frame.maxY)
+/// 窗口 frame → 偏移，是 origin 的逆运算：中心在右半边就按右边缘记，否则按左边缘记。
+public func offset(of frame: CGRect, in visible: CGRect) -> PanelOffset {
+    let fromRight = frame.midX > visible.midX
+    return PanelOffset(
+        x: fromRight ? visible.maxX - frame.maxX : frame.minX - visible.minX,
+        y: visible.maxY - frame.maxY,
+        fromRight: fromRight
+    )
 }
 
 /// 用户拖完松手后怎么记：

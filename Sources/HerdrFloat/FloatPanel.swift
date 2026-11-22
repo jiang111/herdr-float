@@ -1,6 +1,26 @@
 import AppKit
+import Combine
 import HerdrFloatCore
 import SwiftUI
+
+/// 鼠标是否在悬浮窗上：迷你样式据此展开，「鼠标不在时变淡」据此调透明度。
+/// 移入立即生效；移出延迟 0.25 秒，避免划过边缘时来回闪。
+@MainActor
+final class HoverState: ObservableObject {
+    @Published private(set) var inside = false
+    private var pendingExit: DispatchWorkItem?
+
+    func set(_ value: Bool) {
+        pendingExit?.cancel()
+        if value {
+            if !inside { inside = true }
+        } else {
+            let work = DispatchWorkItem { [weak self] in self?.inside = false }
+            pendingExit = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
+    }
+}
 
 /// 全局悬浮面板：不抢焦点，浮在所有窗口之上，所有桌面和全屏 App 里都显示。
 /// 按住拖动挪窗口（超过 3pt 才算拖），单击一行交给 onRowClick。
@@ -10,12 +30,18 @@ final class FloatPanel: NSPanel {
     var onHideRequest: (() -> Void)?
     var onDragEnd: (() -> Void)?
 
-    private let effect = NSVisualEffectView()
+    let hover = HoverState()
+    /// 有等你处理的任务：不变淡
+    var attention = false { didSet { if attention != oldValue { updateAlpha() } } }
+    var dimWhenIdle = true { didSet { if dimWhenIdle != oldValue { updateAlpha() } } }
+
+    private let effect = TrackingEffectView()
     private var hosting: DraggableHostingView<TaskListView>!
     private var dragStart: NSPoint?
     private var dragOrigin: NSPoint?
     private var dragging = false
     private var wantVisible = false
+    private let dimmedAlpha: CGFloat = 0.6
 
     init(feed: CoreFeed, prefs: Preferences) {
         super.init(
@@ -32,15 +58,20 @@ final class FloatPanel: NSPanel {
         backgroundColor = .clear
         isOpaque = false
         hasShadow = true
+        allowsToolTipsWhenApplicationIsInactive = true  // App 从不激活，不开的话悬停提示永远不出来
 
         effect.material = .popover
         effect.blendingMode = .behindWindow
         effect.state = .active
+        effect.onHover = { [weak self] inside in
+            self?.hover.set(inside)
+        }
         contentView = effect
 
         let root = TaskListView(
             feed: feed,
             prefs: prefs,
+            hover: hover,
             onClick: { [weak self] address in self?.onRowClick?(address) },
             onHide: { [weak self] in self?.onHideRequest?() },
             onSize: { [weak self] size in self?.fit(to: size) }
@@ -51,6 +82,22 @@ final class FloatPanel: NSPanel {
         hosting.autoresizingMask = [.width, .height]
         effect.addSubview(hosting)
         effect.maskImage = Self.roundedMask(radius: 14)
+
+        hoverObservation = hover.$inside.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateAlpha() }
+        }
+    }
+
+    private var hoverObservation: Any?
+
+    /// 平时的透明度：鼠标不在、没有等你处理的任务、开了变淡 → 0.6，否则 1
+    private var restingAlpha: CGFloat {
+        dimWhenIdle && !hover.inside && !attention ? dimmedAlpha : 1
+    }
+
+    private func updateAlpha() {
+        guard wantVisible else { return }
+        fade(to: restingAlpha, animated: true, duration: 0.2)
     }
 
     /// 显示 / 隐藏都用淡入淡出，进出走同一条路径
@@ -58,9 +105,11 @@ final class FloatPanel: NSPanel {
     func setVisible(_ visible: Bool, animated: Bool = true) {
         wantVisible = visible
         if visible {
-            if !isVisible { alphaValue = animated ? 0 : 1 }
+            if !isVisible { alphaValue = animated ? 0 : restingAlpha }
             orderFrontRegardless()
-            fade(to: 1, animated: animated)
+            // 窗口出现在静止的指针下面时系统不发 mouseEntered，自己补一次
+            if frame.contains(NSEvent.mouseLocation) { hover.set(true) }
+            fade(to: restingAlpha, animated: animated)
         } else {
             fade(to: 0, animated: animated) { [weak self] in
                 guard let self, !self.wantVisible else { return }
@@ -69,14 +118,14 @@ final class FloatPanel: NSPanel {
         }
     }
 
-    private func fade(to alpha: CGFloat, animated: Bool, then done: (() -> Void)? = nil) {
-        guard animated else {
+    private func fade(to alpha: CGFloat, animated: Bool, duration: TimeInterval = 0.18, then done: (() -> Void)? = nil) {
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || alpha == 0 || alpha == 1 else {
             alphaValue = alpha
             done?()
             return
         }
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.18
+            ctx.duration = duration
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = alpha
         }, completionHandler: done)
@@ -92,8 +141,9 @@ final class FloatPanel: NSPanel {
         if size != frame.size {
             let topLeft = NSPoint(x: frame.minX, y: frame.maxY)
             setFrame(NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height), display: true)
-            effect.maskImage = Self.roundedMask(radius: size.height <= 30 ? size.height / 2 : cardRadius)
+            effect.maskImage = Self.roundedMask(radius: size.height <= 34 ? size.height / 2 : cardRadius)
             invalidateShadow()
+            if isVisible && frame.contains(NSEvent.mouseLocation) { hover.set(true) }
         }
         onContentSizeChange?(size)
     }
@@ -155,6 +205,20 @@ final class FloatPanel: NSPanel {
         image.resizingMode = .stretch
         return image
     }
+}
+
+/// 毛玻璃底 + 鼠标进出跟踪（App 不激活时也要生效，所以用 activeAlways）
+final class TrackingEffectView: NSVisualEffectView {
+    var onHover: ((Bool) -> Void)?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
 /// 第一下点击就响应（面板不会成为 key window）。
