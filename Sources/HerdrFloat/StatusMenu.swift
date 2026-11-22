@@ -17,6 +17,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         var toggle: () -> Void
         var jump: (String) -> Void
         var resetPosition: () -> Void
+        /// 菜单打开期间（事件跟踪模式）拖滑块也要立刻刷新悬浮窗，不等 Combine
+        var appearanceChanged: () -> Void
     }
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -182,9 +184,37 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
         menu.addItem(entry("把悬浮窗放回右上角", state: nil, action: #selector(resetClicked)))
         menu.addItem(.separator())
-        menu.addItem(entry("鼠标不在时变淡", state: prefs.dimWhenIdle, action: #selector(dimClicked)))
+        menu.addItem(submenu("透明度", opacityMenu()))
         menu.addItem(entry("共享屏幕和截图时隐藏", state: prefs.hideWhenSharing, action: #selector(sharingClicked)))
         menu.addItem(entry("等你处理超过 5 分钟再提醒", state: prefs.remindBlocked, action: #selector(remindClicked)))
+    }
+
+    /// 透明度：鼠标不在悬浮窗上时的两档 + 背景玻璃浓淡，拖动时悬浮窗实时变化
+    private func opacityMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(note("鼠标不在悬浮窗上时："))
+        menu.addItem(slider("工作中", prefs.workingOpacity, 0.2...1) { [weak self] in self?.prefs.workingOpacity = $0 })
+        menu.addItem(slider("空闲", prefs.idleOpacity, 0.2...1) { [weak self] in self?.prefs.idleOpacity = $0 })
+        menu.addItem(note("鼠标移上去或有等你处理的任务时不透明"))
+        menu.addItem(.separator())
+        menu.addItem(note("背景毛玻璃（文字不跟着变淡）："))
+        menu.addItem(slider("浓淡", prefs.glassOpacity, 0...1) { [weak self] in self?.prefs.glassOpacity = $0 })
+        return menu
+    }
+
+    private func note(_ text: String) -> NSMenuItem {
+        let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func slider(_ label: String, _ value: Double, _ range: ClosedRange<Double>, apply: @escaping (Double) -> Void) -> NSMenuItem {
+        let item = NSMenuItem()
+        item.view = SliderMenuItemView(label: label, value: value, range: range) { [weak self] v in
+            apply(v)
+            self?.actions.appearanceChanged()
+        }
+        return item
     }
 
     /// 菜单栏图标闪几下橙色：等你处理超时的提醒
@@ -266,12 +296,51 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         prefs.style = value
     }
 
-    @objc private func dimClicked() { prefs.dimWhenIdle.toggle() }
     @objc private func sharingClicked() { prefs.hideWhenSharing.toggle() }
     @objc private func remindClicked() { prefs.remindBlocked.toggle() }
 
     @objc private func loginClicked() {
         guard let loginItem else { return }
         loginItem.setEnabled(!loginItem.isEnabled)
+    }
+}
+
+/// 菜单里的一行滑块：名称 · 滑块 · 百分比，按 5% 取整
+final class SliderMenuItemView: NSView {
+    private let slider: NSSlider
+    private let valueLabel = NSTextField(labelWithString: "")
+    private let onChange: (Double) -> Void
+
+    init(label: String, value: Double, range: ClosedRange<Double>, onChange: @escaping (Double) -> Void) {
+        self.onChange = onChange
+        slider = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound, target: nil, action: nil)
+        super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 30))
+        let name = NSTextField(labelWithString: label)
+        name.font = .menuFont(ofSize: 13)
+        name.frame = NSRect(x: 20, y: 7, width: 76, height: 17)
+        slider.frame = NSRect(x: 98, y: 5, width: 128, height: 20)
+        slider.isContinuous = true
+        slider.controlSize = .small
+        slider.target = self
+        slider.action = #selector(changed)
+        valueLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        valueLabel.textColor = .secondaryLabelColor
+        valueLabel.alignment = .right
+        valueLabel.frame = NSRect(x: 228, y: 7, width: 40, height: 17)
+        [name, slider, valueLabel].forEach(addSubview)
+        updateLabel()
+    }
+
+    required init?(coder: NSCoder) { fatalError("不支持") }
+
+    @objc private func changed() {
+        let stepped = (slider.doubleValue * 20).rounded() / 20
+        slider.doubleValue = stepped
+        updateLabel()
+        onChange(stepped)
+    }
+
+    private func updateLabel() {
+        valueLabel.stringValue = "\(Int((slider.doubleValue * 100).rounded()))%"
     }
 }

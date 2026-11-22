@@ -49,3 +49,30 @@ final class ExtrasTests: XCTestCase {
         XCTAssertFalse(svgUsesCurrentColor(##"<svg fill="#D97757"></svg>"##))
     }
 }
+
+final class OpacityTests: XCTestCase {
+    private let levels = OpacityLevels(working: 0.7, idle: 0.5)
+
+    /// 有等你处理的任务：不管鼠标在不在都不透明
+    func testBlockedIsAlwaysOpaque() {
+        XCTAssertEqual(panelOpacity(hovering: false, hasBlocked: true, hasActive: true, levels: levels), 1.0)
+    }
+
+    /// 鼠标在上面：不透明，方便看
+    func testHoveringIsOpaque() {
+        XCTAssertEqual(panelOpacity(hovering: true, hasBlocked: false, hasActive: true, levels: levels), 1.0)
+        XCTAssertEqual(panelOpacity(hovering: true, hasBlocked: false, hasActive: false, levels: levels), 1.0)
+    }
+
+    /// 鼠标移开：直接用「工作中」或「空闲」的值，不相乘
+    func testAwayUsesLevelDirectly() {
+        XCTAssertEqual(panelOpacity(hovering: false, hasBlocked: false, hasActive: true, levels: levels), 0.7, accuracy: 0.0001)
+        XCTAssertEqual(panelOpacity(hovering: false, hasBlocked: false, hasActive: false, levels: levels), 0.5, accuracy: 0.0001)
+    }
+
+    /// 无论怎么调都不低于 15%，免得找不到窗口
+    func testFloor() {
+        let faint = OpacityLevels(working: 0.05, idle: 0.05)
+        XCTAssertEqual(panelOpacity(hovering: false, hasBlocked: false, hasActive: false, levels: faint), 0.15, accuracy: 0.0001)
+    }
+}

@@ -31,17 +31,21 @@ final class FloatPanel: NSPanel {
     var onDragEnd: (() -> Void)?
 
     let hover = HoverState()
-    /// 有等你处理的任务：不变淡
-    var attention = false { didSet { if attention != oldValue { updateAlpha() } } }
-    var dimWhenIdle = true { didSet { if dimWhenIdle != oldValue { updateAlpha() } } }
 
-    private let effect = TrackingEffectView()
+    /// 透明度输入：有等你处理 / 有进行中的任务、三档透明度。改了立即生效（菜单里拖滑块要实时看到）
+    var hasBlocked = false { didSet { if hasBlocked != oldValue { updateAlpha(animated: true) } } }
+    var hasActive = false { didSet { if hasActive != oldValue { updateAlpha(animated: true) } } }
+    var levels = OpacityLevels(working: 0.7, idle: 0.5) { didSet { if levels != oldValue { updateAlpha(animated: false) } } }
+    /// 背景毛玻璃浓淡：只影响底，不影响文字
+    var glassOpacity: CGFloat = 1 { didSet { effect.alphaValue = glassOpacity } }
+
+    private let container = TrackingView()
+    private let effect = NSVisualEffectView()
     private var hosting: DraggableHostingView<TaskListView>!
     private var dragStart: NSPoint?
     private var dragOrigin: NSPoint?
     private var dragging = false
     private var wantVisible = false
-    private let dimmedAlpha: CGFloat = 0.6
 
     init(feed: CoreFeed, prefs: Preferences) {
         super.init(
@@ -60,13 +64,22 @@ final class FloatPanel: NSPanel {
         hasShadow = true
         allowsToolTipsWhenApplicationIsInactive = true  // App 从不激活，不开的话悬停提示永远不出来
 
+        // 层次：容器（跟踪鼠标、保留一层几乎看不见的底，背景调到全透明时也能点和拖）→ 毛玻璃 → 内容
+        container.onHover = { [weak self] inside in
+            self?.hover.set(inside)
+        }
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.01).cgColor
+        container.layer?.cornerCurve = .continuous
+        container.layer?.cornerRadius = 14
+        contentView = container
+
         effect.material = .popover
         effect.blendingMode = .behindWindow
         effect.state = .active
-        effect.onHover = { [weak self] inside in
-            self?.hover.set(inside)
-        }
-        contentView = effect
+        effect.frame = container.bounds
+        effect.autoresizingMask = [.width, .height]
+        container.addSubview(effect)
 
         let root = TaskListView(
             feed: feed,
@@ -78,26 +91,26 @@ final class FloatPanel: NSPanel {
         )
         hosting = DraggableHostingView(rootView: root)
         hosting.sizingOptions = []
-        hosting.frame = effect.bounds
+        hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
-        effect.addSubview(hosting)
+        container.addSubview(hosting)
         effect.maskImage = Self.roundedMask(radius: 14)
 
         hoverObservation = hover.$inside.dropFirst().sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateAlpha() }
+            DispatchQueue.main.async { self?.updateAlpha(animated: true) }
         }
     }
 
     private var hoverObservation: Any?
 
-    /// 平时的透明度：鼠标不在、没有等你处理的任务、开了变淡 → 0.6，否则 1
+    /// 当前应有的整体透明度（见 panelOpacity）
     private var restingAlpha: CGFloat {
-        dimWhenIdle && !hover.inside && !attention ? dimmedAlpha : 1
+        CGFloat(panelOpacity(hovering: hover.inside, hasBlocked: hasBlocked, hasActive: hasActive, levels: levels))
     }
 
-    private func updateAlpha() {
+    private func updateAlpha(animated: Bool) {
         guard wantVisible else { return }
-        fade(to: restingAlpha, animated: true, duration: 0.2)
+        fade(to: restingAlpha, animated: animated, duration: 0.2)
     }
 
     /// 显示 / 隐藏都用淡入淡出，进出走同一条路径
@@ -141,7 +154,9 @@ final class FloatPanel: NSPanel {
         if size != frame.size {
             let topLeft = NSPoint(x: frame.minX, y: frame.maxY)
             setFrame(NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height), display: true)
-            effect.maskImage = Self.roundedMask(radius: size.height <= 34 ? size.height / 2 : cardRadius)
+            let radius = size.height <= 34 ? size.height / 2 : cardRadius
+            effect.maskImage = Self.roundedMask(radius: radius)
+            container.layer?.cornerRadius = radius
             invalidateShadow()
             if isVisible && frame.contains(NSEvent.mouseLocation) { hover.set(true) }
         }
@@ -207,8 +222,8 @@ final class FloatPanel: NSPanel {
     }
 }
 
-/// 毛玻璃底 + 鼠标进出跟踪（App 不激活时也要生效，所以用 activeAlways）
-final class TrackingEffectView: NSVisualEffectView {
+/// 鼠标进出跟踪（App 不激活时也要生效，所以用 activeAlways）
+final class TrackingView: NSView {
     var onHover: ((Bool) -> Void)?
 
     override func updateTrackingAreas() {

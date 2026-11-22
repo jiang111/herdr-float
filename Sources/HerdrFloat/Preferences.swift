@@ -31,9 +31,20 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(style.rawValue, forKey: "style") }
     }
 
-    /// 鼠标不在悬浮窗上时变淡（有等你处理的任务时不淡）
-    @Published var dimWhenIdle: Bool {
-        didSet { defaults.set(dimWhenIdle, forKey: "dimWhenIdle") }
+    /// 鼠标不在悬浮窗上时的透明度（0.2~1），工作中 / 空闲各一档；鼠标在上面或有等你处理的任务时不透明
+    @Published var workingOpacity: Double {
+        didSet { defaults.set(workingOpacity, forKey: "workingOpacity") }
+    }
+    @Published var idleOpacity: Double {
+        didSet { defaults.set(idleOpacity, forKey: "idleOpacity") }
+    }
+    /// 背景毛玻璃的浓淡（0~1）：调低更通透，文字不跟着变淡
+    @Published var glassOpacity: Double {
+        didSet { defaults.set(glassOpacity, forKey: "glassOpacity") }
+    }
+
+    var opacityLevels: OpacityLevels {
+        OpacityLevels(working: workingOpacity, idle: idleOpacity)
     }
 
     /// 共享屏幕、录屏、截图时不出现
@@ -53,7 +64,14 @@ final class Preferences: ObservableObject {
         idleBehavior = IdleBehavior(rawValue: store.string(forKey: "idleBehavior") ?? "") ?? .capsule
         appearance = Appearance(rawValue: store.string(forKey: "appearance") ?? "") ?? .system
         style = Style(rawValue: store.string(forKey: "style") ?? "") ?? .standard
-        dimWhenIdle = flag("dimWhenIdle")
+        func level(_ key: String, _ fallback: Double) -> Double {
+            min(1, max(0.2, store.object(forKey: key) as? Double ?? fallback))
+        }
+        // 旧版「鼠标不在时变淡」关掉过的，默认不变淡
+        let noDim = store.object(forKey: "dimWhenIdle") as? Bool == false
+        workingOpacity = level("workingOpacity", noDim ? 1 : 0.7)
+        idleOpacity = level("idleOpacity", noDim ? 1 : 0.5)
+        glassOpacity = min(1, max(0, store.object(forKey: "glassOpacity") as? Double ?? 1))
         hideWhenSharing = flag("hideWhenSharing")
         remindBlocked = flag("remindBlocked")
     }

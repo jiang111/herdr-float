@@ -64,7 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 isPanelShown: { [weak self] in self?.panelShown ?? false },
                 toggle: { [weak self] in self?.toggle() },
                 jump: { address in Jump.to(terminal: address) },
-                resetPosition: { [weak self] in self?.placer.resetPosition() }
+                resetPosition: { [weak self] in self?.placer.resetPosition() },
+                appearanceChanged: { [weak self] in self?.refresh() }
             )
         )
         hotKey = HotKey(keyCode: UInt32(kVK_ANSI_H), modifiers: UInt32(controlKey | optionKey)) { [weak self] in
@@ -153,8 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let tasks = visibleTasks()
         statusMenu.update(counts: countTasks(tasks))
         panel.appearance = prefs.nsAppearance
-        panel.attention = tasks.contains { $0.kind == .blocked }
-        panel.dimWhenIdle = prefs.dimWhenIdle
+        panel.hasBlocked = tasks.contains { $0.kind == .blocked }
+        panel.hasActive = tasks.contains { $0.kind != .finished }
+        panel.levels = prefs.opacityLevels
+        panel.glassOpacity = prefs.glassOpacity
         panel.sharingType = prefs.hideWhenSharing ? .none : .readOnly
         if prefs.remindBlocked && !notificationsRequested {
             notificationsRequested = true

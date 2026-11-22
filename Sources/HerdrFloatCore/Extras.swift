@@ -37,3 +37,24 @@ public func dueReminders(_ tasks: [AgentTask], now: Date, after: TimeInterval, r
 public func svgUsesCurrentColor(_ svg: String) -> Bool {
     svg.contains("currentColor")
 }
+
+// MARK: - 透明度
+
+/// 鼠标不在悬浮窗上时的透明度（0~1），按有没有进行中的任务分两档，各自直接生效
+public struct OpacityLevels: Equatable {
+    /// 有进行中的任务
+    public var working: Double
+    /// 没有进行中的任务（空闲胶囊或只剩刚完成的）
+    public var idle: Double
+
+    public init(working: Double, idle: Double) {
+        self.working = working
+        self.idle = idle
+    }
+}
+
+/// 悬浮窗整体透明度：鼠标在上面或有等你处理的任务时不透明；否则直接取「工作中」或「空闲」。最低 15%。
+public func panelOpacity(hovering: Bool, hasBlocked: Bool, hasActive: Bool, levels: OpacityLevels) -> Double {
+    if hovering || hasBlocked { return 1 }
+    return max(0.15, hasActive ? levels.working : levels.idle)
+}
