@@ -49,4 +49,12 @@ final class FeedLineTests: XCTestCase {
         XCTAssertTrue(t.labels.isEmpty)
         XCTAssertEqual(t.title, "")
     }
+
+    /// 快照里有坏条目：跳过它，其余照常
+    func testSnapshotSkipsBadTerminals() {
+        let line = #"{"seq":7,"terminals":[{"address":"t1"},{"turn":"bad"},{"address":"t3","status":{"msg":"x"}}]}"#
+        guard case let .snapshot(_, terminals) = parseFeedLine(line) else { return XCTFail("应解析为快照") }
+        XCTAssertEqual(terminals.map(\.address), ["t1", "t3"])
+        XCTAssertEqual(terminals[1].status?.state, "unknown")
+    }
 }

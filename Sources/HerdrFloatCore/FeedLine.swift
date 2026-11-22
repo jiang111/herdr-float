@@ -40,11 +40,21 @@ public func parseFeedLine(_ line: String) -> FeedLine {
     }
 }
 
+/// 逐条解码：坏条目跳过并写日志，不连累整份快照
 private func decodeSnapshot(_ object: [String: Any]) -> FeedLine? {
-    guard let raw = object["terminals"] as? [Any],
-          let data = try? JSONSerialization.data(withJSONObject: raw),
-          let terminals = try? JSONDecoder().decode([Terminal].self, from: data)
-    else { return nil }
+    guard let raw = object["terminals"] as? [Any] else { return nil }
+    let decoder = JSONDecoder()
+    var terminals: [Terminal] = []
+    var skipped = 0
+    for item in raw {
+        if let data = try? JSONSerialization.data(withJSONObject: item),
+           let terminal = try? decoder.decode(Terminal.self, from: data) {
+            terminals.append(terminal)
+        } else {
+            skipped += 1
+        }
+    }
+    if skipped > 0 { NSLog("HerdrFloat: 快照里有 \(skipped) 个终端解析失败，已跳过") }
     return .snapshot(seq: uint64(object["seq"]), terminals: terminals)
 }
 

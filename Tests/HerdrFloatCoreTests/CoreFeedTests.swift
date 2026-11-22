@@ -16,6 +16,8 @@ final class CoreFeedTests: XCTestCase {
         feed = nil
         unsetenv("FAKE_HC_EXIT")
         unsetenv("FAKE_HC_COUNT")
+        unsetenv("FAKE_HC_STALL")
+        unsetenv("FAKE_HC_SLOWGET")
         try? FileManager.default.removeItem(at: tempDir)
     }
 
@@ -42,6 +44,33 @@ final class CoreFeedTests: XCTestCase {
         wait(2) { feed.terminals["t1"]?.title == "refetched" }
         XCTAssertTrue(feed.connected)
         XCTAssertEqual(feed.terminals["t1"]?.title, "refetched")
+    }
+
+    /// hc events 卡住（不退出、也不发心跳）：超时后杀掉重启
+    func testRestartsWhenStalled() throws {
+        let count = tempDir.appendingPathComponent("count")
+        setenv("FAKE_HC_STALL", "1", 1)
+        setenv("FAKE_HC_COUNT", count.path, 1)
+        let feed = CoreFeed(hcPath: try fakeHC())
+        feed.backoff = [0.1]
+        feed.stallTimeout = 0.4
+        self.feed = feed
+        feed.start()
+        wait(2.5) { false }
+        let launches = (try? String(contentsOf: count, encoding: .utf8))?.split(separator: "\n").count ?? 0
+        XCTAssertGreaterThanOrEqual(launches, 2)
+    }
+
+    /// 慢的 hc get 在 removed 之后才回来：不能把已删除的终端复活
+    func testLateRefetchDoesNotResurrect() throws {
+        setenv("FAKE_HC_SLOWGET", "1", 1)
+        let feed = CoreFeed(hcPath: try fakeHC())
+        self.feed = feed
+        feed.start()
+        wait(0.25) { false }
+        XCTAssertNotNil(feed.terminals["t1"])
+        wait(1.5) { false }
+        XCTAssertNil(feed.terminals["t1"])
     }
 
     func testRestartsAfterExit() throws {

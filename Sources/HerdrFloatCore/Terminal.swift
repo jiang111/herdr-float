@@ -7,6 +7,17 @@ public struct TerminalStatus: Decodable, Equatable {
     public var app: String?
     public var kind: String?
 
+    private enum CodingKeys: String, CodingKey { case state, msg, app, kind }
+
+    /// state 缺了记成 unknown，不让整个终端解码失败
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? "unknown"
+        msg = try c.decodeIfPresent(String.self, forKey: .msg)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind)
+    }
+
     public init(state: String, msg: String? = nil, app: String? = nil, kind: String? = nil) {
         self.state = state
         self.msg = msg
