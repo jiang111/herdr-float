@@ -1,0 +1,53 @@
+# Herdr Float
+
+macOS 菜单栏 App，用全局悬浮窗显示 Herdr 里 agent 的任务状态。用户文档见 `README.md`，设计与计划见 `docs/superpowers/`。
+
+## 命令
+
+```bash
+swift build                # 编译
+swift test                 # 单元测试（XCTest，约 6 秒，CoreFeedTests 会起假 hc 子进程）
+bash scripts/install.sh    # 编 release → ~/Applications/Herdr Float.app → ad-hoc 签名 → 重启 App
+```
+
+改完代码先跑 `swift test`。界面相关的改动要 `install.sh` 装上后实际看一眼。
+
+## 结构
+
+| Target | 内容 | 测试 |
+|---|---|---|
+| `HerdrFloatCore`（库） | 能单测的逻辑：事件行解析、终端→任务分类、过滤与计数、选屏/位置/吸附换算、超时提醒判定、透明度计算、`CoreFeed` 订阅 | `Tests/HerdrFloatCoreTests` |
+| `HerdrFloat`（可执行） | AppKit / SwiftUI 界面：`FloatPanel`、`TaskListView`、`StatusMenu`、`ScreenPlacer`、`HotKey`、`Jump`、`LoginItem`、`Preferences`、`AppDelegate` | 手工验证 |
+
+新逻辑能放进 Core 写成纯函数就放进去，并先写测试；界面层保持薄。
+
+数据流：
+1. `CoreFeed` 订阅 `hc events --json`，维护「地址 → Terminal」字典
+2. `classify()` 把它变成 `[AgentTask]`，再经 `TaskFilter` 过滤
+3. 过滤结果供 `TaskListView` 渲染，`AppDelegate.refresh()` 用它更新菜单栏数字、透明度和自动隐藏
+
+## 约定
+
+- SwiftPM tools 5.10、Swift 5 语言模式、macOS 14+，不引入第三方依赖
+- 注释、界面文案一律中文
+- 设置都存在 UserDefaults 的 `local.herdr-float` domain，由 `Preferences` 统一读写；位置由 `ScreenPlacer` 存（`targetScreenID` / `targetScreenName` / `offsets`）
+- `offsets` 的值是 `[x, y, 是否按右边缘]`。老版本存的两元素数组按标准卡片宽度换算
+- 提交信息用中文 Conventional Commits
+
+## 坑（都是实测踩过的）
+
+- **`status_ms` 只在状态词切换时更新**，进度文字（msg）变化不会刷新它，用时直接用它。不要再自己记开始时刻。
+- **增量事件不拆字段**：status 事件里没有 `status_ms` / `turn`，收到事件就 `hc get` 重新拉，并按代数（`generation` / `epoch`）丢弃过期结果，否则已删除的终端会被慢返回的结果复活。
+- **窗口尺寸**：用 SwiftUI 的 `onGeometryChange` 上报。`NSHostingView` 的 intrinsicContentSize 和 PreferenceKey 在这里都不触发。
+- **拖动**：在 `FloatPanel.sendEvent` 里自己跟手移动窗口，不用 `performDrag`，模拟测试时它位移不准、有时不动。开始拖时补一个落在窗口外的 mouseUp，取消行的按下态。
+- **只在用户拖完松手时记位置**，不要监听 `didMove`：系统因拔屏、唤醒挪窗口时也会发 didMove，会把目标屏覆盖成主屏。
+- **淡出完成回调**要检查 `wantVisible`，否则快速连按 ⌃⌥H 会丢窗口。
+- **关开机启动只删 plist，不要 `launchctl bootout`**：登录时拉起的进程就是这个 job，bootout 会把 App 当场杀掉。开启时也只写文件，不 bootstrap（会立刻再起一个实例）。
+- **鼠标悬停**：App 从不激活，tracking area 要用 `.activeAlways`；窗口出现在静止的指针下时系统不发 mouseEntered，`setVisible` 和 `fit` 里要自己补一次判断。悬停提示要开 `allowsToolTipsWhenApplicationIsInactive`。
+- **背景玻璃**：毛玻璃（`NSVisualEffectView`）和内容是兄弟视图，调玻璃浓淡不影响文字。容器保留一层 1% 的底色，背景调到 0 时空白处也能点和拖。
+- **`sharingType = .none`** 会让 `screencapture` 也截不到悬浮窗。截图验证界面前，先 `defaults write local.herdr-float hideWhenSharing -bool false` 再重启 App，验证完删掉这个键。
+- 菜单打开期间是事件跟踪模式，Combine 的 `receive(on: RunLoop.main)` 要等菜单关了才送达。所以滑块改值时由 `StatusMenu.Actions.appearanceChanged` 同步调用 `refresh()`。
+
+## 手工验证
+
+本机给 Herdr Core 开了辅助功能权限，可以用 CGEvent 模拟鼠标键盘做验证（移动、拖动、点击、⌃⌥H）。用 `CGWindowListCopyWindowInfo` 读窗口的位置、尺寸、alpha 来断言。菜单栏图标位置可以用 AX 的 `AXExtrasMenuBar` 查。
