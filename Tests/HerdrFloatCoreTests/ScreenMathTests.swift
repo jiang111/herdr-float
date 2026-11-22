@@ -42,4 +42,25 @@ final class ScreenMathTests: XCTestCase {
         XCTAssertEqual(a.y + 100, b.y + 300)
         XCTAssertEqual(a.x, b.x)
     }
+
+    // 拖完松手后的决定：目标屏在线就改成落点屏；目标屏被拔掉（正临时放在主屏）就只存偏移、不改目标
+    func testDropSetsTargetWhenTargetConnected() {
+        let d = dropDecision(savedID: 2, savedName: nil, screens: [main, dell], dropScreenID: 1)
+        XCTAssertEqual(d.newTargetID, 1)
+        XCTAssertEqual(d.offsetScreenID, 1)
+    }
+
+    func testDropKeepsTargetDuringFallback() {
+        let d = dropDecision(savedID: 2, savedName: "DELL U2720Q", screens: [main], dropScreenID: 1)
+        XCTAssertNil(d.newTargetID)
+        XCTAssertEqual(d.offsetScreenID, 1)
+    }
+
+    func testDropWithoutSavedTarget() {
+        XCTAssertEqual(dropDecision(savedID: nil, savedName: nil, screens: [main, dell], dropScreenID: 2).newTargetID, 2)
+    }
+
+    func testDropTargetMatchedByName() {
+        XCTAssertEqual(dropDecision(savedID: 99, savedName: "DELL U2720Q", screens: [main, dell], dropScreenID: 1).newTargetID, 1)
+    }
 }

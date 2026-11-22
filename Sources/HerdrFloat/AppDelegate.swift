@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onContentSizeChange = { [weak self] _ in self?.placer.place() }
         panel.onRowClick = { address in Jump.to(terminal: address) }
         panel.onHideRequest = { [weak self] in self?.setHidden(true) }
+        panel.onDragEnd = { [weak self] in self?.placer.userDidDrag() }
 
         statusMenu = StatusMenu(
             placer: placer,

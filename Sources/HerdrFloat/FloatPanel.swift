@@ -8,12 +8,14 @@ final class FloatPanel: NSPanel {
     var onContentSizeChange: ((CGSize) -> Void)?
     var onRowClick: ((String) -> Void)?
     var onHideRequest: (() -> Void)?
+    var onDragEnd: (() -> Void)?
 
     private let effect = NSVisualEffectView()
     private var hosting: DraggableHostingView<TaskListView>!
     private var dragStart: NSPoint?
     private var dragOrigin: NSPoint?
     private var dragging = false
+    private var wantVisible = false
 
     init(feed: CoreFeed, prefs: Preferences) {
         super.init(
@@ -52,13 +54,18 @@ final class FloatPanel: NSPanel {
     }
 
     /// 显示 / 隐藏都用淡入淡出，进出走同一条路径
+    /// 淡出没结束又被叫显示时，旧的淡出完成回调不能再把窗口收掉
     func setVisible(_ visible: Bool, animated: Bool = true) {
+        wantVisible = visible
         if visible {
             if !isVisible { alphaValue = animated ? 0 : 1 }
             orderFrontRegardless()
             fade(to: 1, animated: animated)
         } else {
-            fade(to: 0, animated: animated) { [weak self] in self?.orderOut(nil) }
+            fade(to: 0, animated: animated) { [weak self] in
+                guard let self, !self.wantVisible else { return }
+                self.orderOut(nil)
+            }
         }
     }
 
@@ -117,7 +124,10 @@ final class FloatPanel: NSPanel {
             dragStart = nil
             dragOrigin = nil
             dragging = false
-            if wasDragging { return }  // 按下态已在开始拖动时取消，这次松手不算点击
+            if wasDragging {  // 按下态已在开始拖动时取消，这次松手不算点击
+                onDragEnd?()
+                return
+            }
         default:
             break
         }

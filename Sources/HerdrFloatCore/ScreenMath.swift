@@ -40,3 +40,13 @@ public func origin(size: CGSize, offset: CGPoint?, in visible: CGRect) -> CGPoin
 public func offset(of frame: CGRect, in visible: CGRect) -> CGPoint {
     CGPoint(x: frame.minX - visible.minX, y: visible.maxY - frame.maxY)
 }
+
+/// 用户拖完松手后怎么记：
+/// - 目标屏在线（或从没选过）：落点屏成为新的目标屏
+/// - 目标屏被拔掉、正临时放在主屏：只记落点屏上的偏移，不改目标，插回来还能回去
+public func dropDecision(savedID: UInt32?, savedName: String?, screens: [ScreenInfo], dropScreenID: UInt32) -> (newTargetID: UInt32?, offsetScreenID: UInt32) {
+    let targetOnline = savedID == nil
+        || screens.contains { $0.id == savedID }
+        || (savedName != nil && screens.contains { $0.name == savedName })
+    return (targetOnline ? dropScreenID : nil, dropScreenID)
+}
