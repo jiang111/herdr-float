@@ -35,14 +35,9 @@ final class LoginItem: LoginItemToggle {
         }
     }
 
+    /// 只删 plist，不 bootout：登录时拉起的进程就是这个 job，bootout 会让 launchd 当场把 App 杀掉。
+    /// plist 没了下次登录就不会再加载；job 没设 KeepAlive，本次会话里也不会再拉起 App。
     private func disable() {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        p.arguments = ["bootout", "gui/\(getuid())/\(Self.label)"]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try? p.run()
-        p.waitUntilExit()  // 没加载过会失败，忽略
         try? FileManager.default.removeItem(at: plistURL)
     }
 }
