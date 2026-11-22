@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             loginItem.setEnabled(true)
             prefs.loginItemInitialized = true
         }
+        loginItem.repairPathIfNeeded()
 
         panel = FloatPanel(feed: feed, prefs: prefs)
         placer = ScreenPlacer(panel: panel)

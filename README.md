@@ -9,13 +9,25 @@
 
 ## 安装
 
-需要 macOS 14+、Xcode 命令行工具，以及在运行的 Herdr 桌面版（herdr-core 的 `hc` 要在 `~/.local/bin` 或 PATH 里）。
+需要 macOS 14+（Apple 芯片）、Xcode，以及在运行的 Herdr 桌面版（herdr-core 的 `hc` 要在 `~/.local/bin` 或 PATH 里）。
 
 ```bash
-bash scripts/install.sh
+bash scripts/install.sh                   # 打包、签名、装到 /Applications 并启动
+bash scripts/install.sh --no-install      # 只打包签名，产物在 build/Herdr Float.app
+SIGN_IDENTITY="证书名或 SHA-1" bash scripts/install.sh   # 换签名证书
 ```
 
-脚本会编译 release 版，拼成 `~/Applications/Herdr Float.app`，用 ad-hoc 签名，然后启动。重复执行就是升级：脚本会先等旧进程退出，再启动新版本。
+脚本做的事：
+1. 编译 release 版（Apple 芯片原生）
+2. 拼成带图标和版本号的 `Herdr Float.app`
+3. 用开发者证书签名，默认是 `Apple Development: YUESONG JIANG`，开启 Hardened Runtime 并加时间戳
+4. 装到 `/Applications`，然后启动
+
+重复执行就是升级：脚本会先等旧进程退出，再启动新版本。以前装在 `~/Applications` 的开发版会被挪进废纸篓。开机启动配置里的路径会自动改成新位置。
+
+用 Apple Development 证书签名的 App 只适合本机使用：`spctl` 检查会显示 rejected。要发给别的 Mac，必须用 Developer ID 证书签名，再交给 Apple 公证。
+
+图标由 `swift scripts/make-icon.swift` 生成，输出到 `Resources/AppIcon.icns`。
 
 首次启动会默认打开开机启动，并申请通知权限（用于「等你处理超时提醒」）。
 
@@ -71,13 +83,13 @@ Herdr 桌面版的终端和 agent 都跑在 herdr-core 里。Herdr Float 起一�
 - **显示「未连接」**：herdr-core 没在跑，或者找不到 `hc`。Herdr Float 会按 1→30 秒退避自动重连；订阅 45 秒没有任何输出也会重连
 - **菜单栏看不到图标**：在「«」里，见上面「使用」一节
 - **截图里没有悬浮窗**：「截图和共享屏幕时尽量隐藏」默认是开的
-- **日志**：`log stream --predicate 'process == "HerdrFloat"'`，或者直接运行 `~/Applications/Herdr\ Float.app/Contents/MacOS/HerdrFloat` 看终端输出
+- **日志**：`log stream --predicate 'process == "HerdrFloat"'`，或者直接运行 `/Applications/Herdr\ Float.app/Contents/MacOS/HerdrFloat` 看终端输出
 - **设置存在哪**：`defaults read local.herdr-float`。删掉这个 domain 就恢复默认
 
 ## 卸载
 
 ```bash
 pkill -x HerdrFloat
-rm -rf ~/Applications/Herdr\ Float.app ~/Library/LaunchAgents/local.herdr-float.plist
+rm -rf /Applications/Herdr\ Float.app ~/Library/LaunchAgents/local.herdr-float.plist
 defaults delete local.herdr-float
 ```

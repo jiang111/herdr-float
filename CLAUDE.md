@@ -7,7 +7,8 @@ macOS 菜单栏 App，用全局悬浮窗显示 Herdr 里 agent 的任务状态�
 ```bash
 swift build                # 编译
 swift test                 # 单元测试（XCTest，约 6 秒，CoreFeedTests 会起假 hc 子进程）
-bash scripts/install.sh    # 编 release → ~/Applications/Herdr Float.app → ad-hoc 签名 → 重启 App
+bash scripts/install.sh    # 编 release → 拼 App（图标、版本号）→ Apple Development 证书签名 → 装到 /Applications → 重启
+swift scripts/make-icon.swift   # 重新生成 Resources/AppIcon.icns
 ```
 
 改完代码先跑 `swift test`。界面相关的改动要 `install.sh` 装上后实际看一眼。

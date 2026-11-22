@@ -18,6 +18,17 @@ final class LoginItem {
         on ? enable() : disable()
     }
 
+    /// App 挪过位置（比如从 ~/Applications 装到 /Applications）时，plist 里还是旧路径，开机会起不来：已开启的话按当前路径重写
+    func repairPathIfNeeded() {
+        guard isEnabled,
+              let data = try? Data(contentsOf: plistURL),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let path = (plist["ProgramArguments"] as? [String])?.first,
+              path != Bundle.main.executablePath
+        else { return }
+        enable()
+    }
+
     private func enable() {
         guard let executable = Bundle.main.executablePath else { return }
         let plist: [String: Any] = [
