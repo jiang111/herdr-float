@@ -70,7 +70,7 @@ final class ClassifyTests: XCTestCase {
         XCTAssertEqual(classify([term("t1", place: nil, title: "X")])[0].place, "X")
         XCTAssertEqual(classify([term("t1", place: nil)])[0].place, "t1")
         XCTAssertEqual(classify([term("t1", state: "idle", turn: 1, seen: "abc")]).map(\.kind), [.finished])
-        XCTAssertEqual(classify([term("t1", state: "working")])[0].detail, "正在干活")
+        XCTAssertEqual(classify([term("t1", state: "working")])[0].detail, "正在运行")
         XCTAssertEqual(classify([term("t1", state: "working", msg: "改 bug 中")])[0].detail, "改 bug 中")
         XCTAssertEqual(classify([term("t1", state: "done", turn: 1)])[0].detail, "已完成")
     }

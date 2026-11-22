@@ -2,7 +2,7 @@ import Foundation
 
 public enum TaskKind: Int, Comparable {
     case blocked = 0   // 等你处理
-    case working = 1   // 正在干活
+    case working = 1   // 正在运行
     case finished = 2  // 刚完成，你还没看
 
     public static func < (a: TaskKind, b: TaskKind) -> Bool { a.rawValue < b.rawValue }
@@ -48,7 +48,7 @@ private func task(for t: Terminal) -> AgentTask? {
         detail = msg.isEmpty ? reason : "\(reason)：\(msg)"
     case "working":
         kind = .working
-        detail = msg.isEmpty ? "正在干活" : msg
+        detail = msg.isEmpty ? "正在运行" : msg
     default:
         let seen = t.labels["herdr.seen"].flatMap { Int($0) } ?? 0
         guard t.turn > seen else { return nil }
