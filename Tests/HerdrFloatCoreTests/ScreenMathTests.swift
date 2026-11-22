@@ -1,0 +1,45 @@
+import XCTest
+@testable import HerdrFloatCore
+
+final class ScreenMathTests: XCTestCase {
+    private let main = ScreenInfo(id: 1, name: "内建视网膜显示器", visible: CGRect(x: 0, y: 0, width: 1512, height: 944), isMain: true)
+    private let dell = ScreenInfo(id: 2, name: "DELL U2720Q", visible: CGRect(x: 1512, y: 0, width: 2560, height: 1415), isMain: false)
+
+    func testPickFallsBackToMain() {
+        XCTAssertEqual(pickScreen(savedID: 7, savedName: nil, among: [dell, main]), main)
+        XCTAssertNil(pickScreen(savedID: 1, savedName: nil, among: []))
+    }
+
+    func testPickReturnsWhenBack() {
+        XCTAssertEqual(pickScreen(savedID: 2, savedName: nil, among: [main, dell]), dell)
+        XCTAssertEqual(pickScreen(savedID: 99, savedName: "DELL U2720Q", among: [main, dell]), dell)
+    }
+
+    func testOriginDefaultTopRight() {
+        XCTAssertEqual(origin(size: CGSize(width: 320, height: 100), offset: nil, in: main.visible), CGPoint(x: 1168, y: 820))
+    }
+
+    func testOriginRoundTrip() {
+        let frame = CGRect(x: 1700, y: 300, width: 320, height: 180)
+        let off = offset(of: frame, in: dell.visible)
+        XCTAssertEqual(origin(size: frame.size, offset: off, in: dell.visible), frame.origin)
+    }
+
+    func testOriginClampedInsideVisible() {
+        let size = CGSize(width: 320, height: 100)
+        let o = origin(size: size, offset: CGPoint(x: 5000, y: 5000), in: main.visible)
+        XCTAssertLessThanOrEqual(o.x + size.width, main.visible.maxX)
+        XCTAssertGreaterThanOrEqual(o.y, main.visible.minY)
+        let neg = origin(size: size, offset: CGPoint(x: -500, y: -500), in: main.visible)
+        XCTAssertGreaterThanOrEqual(neg.x, main.visible.minX)
+        XCTAssertLessThanOrEqual(neg.y + size.height, main.visible.maxY)
+    }
+
+    func testTopLeftStaysWhenHeightChanges() {
+        let off = CGPoint(x: 40, y: 60)
+        let a = origin(size: CGSize(width: 320, height: 100), offset: off, in: main.visible)
+        let b = origin(size: CGSize(width: 320, height: 300), offset: off, in: main.visible)
+        XCTAssertEqual(a.y + 100, b.y + 300)
+        XCTAssertEqual(a.x, b.x)
+    }
+}
