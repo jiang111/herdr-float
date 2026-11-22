@@ -12,8 +12,10 @@ final class FloatPanel: NSPanel {
     private let effect = NSVisualEffectView()
     private var hosting: DraggableHostingView<TaskListView>!
     private var dragStart: NSPoint?
+    private var dragOrigin: NSPoint?
+    private var dragging = false
 
-    init(feed: CoreFeed) {
+    init(feed: CoreFeed, prefs: Preferences) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: cardWidth, height: 28),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -36,6 +38,7 @@ final class FloatPanel: NSPanel {
 
         let root = TaskListView(
             feed: feed,
+            prefs: prefs,
             onClick: { [weak self] address in self?.onRowClick?(address) },
             onHide: { [weak self] in self?.onHideRequest?() },
             onSize: { [weak self] size in self?.fit(to: size) }
@@ -88,30 +91,47 @@ final class FloatPanel: NSPanel {
         onContentSizeChange?(size)
     }
 
+    /// 自己跟手拖动：窗口原点 = 按下时的原点 + 指针位移，保留抓取点，1:1 跟随。
+    /// 不用 performDrag：它交给窗口服务器跟踪，实测时位移不准、有时不动。
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
-            dragStart = event.locationInWindow
+            dragStart = NSEvent.mouseLocation
+            dragOrigin = frame.origin
+            dragging = false
         case .leftMouseDragged:
-            if let start = dragStart, hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 3 {
-                dragStart = nil
-                performDrag(with: event)
-                // 拖动吃掉了松手事件：补一个落在窗口外的松手，让行的按下高亮复位，又不会触发点击
-                if let up = NSEvent.mouseEvent(
-                    with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 0
-                ) {
-                    super.sendEvent(up)
+            if let start = dragStart, let origin = dragOrigin {
+                let now = NSEvent.mouseLocation
+                let dx = now.x - start.x, dy = now.y - start.y
+                if !dragging, hypot(dx, dy) > 3 {
+                    dragging = true
+                    cancelPress()
                 }
-                return
+                if dragging {
+                    setFrameOrigin(NSPoint(x: origin.x + dx, y: origin.y + dy))
+                    return
+                }
             }
         case .leftMouseUp:
+            let wasDragging = dragging
             dragStart = nil
+            dragOrigin = nil
+            dragging = false
+            if wasDragging { return }  // 按下态已在开始拖动时取消，这次松手不算点击
         default:
             break
         }
         super.sendEvent(event)
+    }
+
+    /// 补一个落在窗口外的松手：行的按下高亮复位，又不会触发点击
+    private func cancelPress() {
+        guard let up = NSEvent.mouseEvent(
+            with: .leftMouseUp, location: NSPoint(x: -10_000, y: -10_000), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+        ) else { return }
+        super.sendEvent(up)
     }
 
     private static func roundedMask(radius: CGFloat) -> NSImage {

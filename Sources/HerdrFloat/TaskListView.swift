@@ -18,6 +18,7 @@ private let listPadding: CGFloat = 6
 
 struct TaskListView: View {
     @ObservedObject var feed: CoreFeed
+    @ObservedObject var prefs: Preferences
     var onClick: (String) -> Void
     var onHide: () -> Void
     var onSize: (CGSize) -> Void
@@ -31,7 +32,7 @@ struct TaskListView: View {
 
     @ViewBuilder
     private var content: some View {
-        let tasks = classify(Array(feed.terminals.values), since: feed.stateSince)
+        let tasks = prefs.filter.apply(classify(Array(feed.terminals.values), since: feed.stateSince))
         if !feed.connected {
             CapsuleLabel(text: "Herdr · 未连接", symbol: "bolt.horizontal.circle", tint: .secondary)
         } else if tasks.isEmpty {

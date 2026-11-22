@@ -46,6 +46,14 @@ final class ScreenPlacer {
         placing = false
     }
 
+    /// 把面板放回当前屏幕的右上角（清掉这块屏存的偏移）
+    func resetPosition() {
+        if let screen = pickScreen(savedID: targetID, savedName: defaults.string(forKey: "targetScreenName"), among: screens) {
+            offsets[String(screen.id)] = nil
+        }
+        place()
+    }
+
     func choose(screenID: UInt32) {
         guard let screen = screens.first(where: { $0.id == screenID }) else { return }
         setTarget(screen)
