@@ -59,13 +59,6 @@ final class ClassifyTests: XCTestCase {
         XCTAssertEqual(tasks.map(\.id), ["w100", "w200", "wnil", "f200", "f100"])
     }
 
-    /// 调用方传入的开始时间优先于 status_ms
-    func testSinceOverride() {
-        let tasks = classify([term("t1", state: "working", since: 1_000_000)], since: ["t1": Date(timeIntervalSince1970: 500)])
-        XCTAssertEqual(tasks[0].since, Date(timeIntervalSince1970: 500))
-        XCTAssertEqual(classify([term("t2", state: "working", since: 1_000_000)], since: ["t1": Date()])[0].since, Date(timeIntervalSince1970: 1000))
-    }
-
     func testBlockedDetail() {
         XCTAssertEqual(classify([term("a", state: "blocked", kind: "permission", msg: "wants Bash")])[0].detail, "要批准权限：wants Bash")
         XCTAssertEqual(classify([term("a", state: "blocked", kind: "question")])[0].detail, "在问你问题")

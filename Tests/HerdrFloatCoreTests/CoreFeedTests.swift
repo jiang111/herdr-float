@@ -16,7 +16,6 @@ final class CoreFeedTests: XCTestCase {
         feed = nil
         unsetenv("FAKE_HC_EXIT")
         unsetenv("FAKE_HC_COUNT")
-        unsetenv("FAKE_HC_GET_STATE")
         try? FileManager.default.removeItem(at: tempDir)
     }
 
@@ -43,28 +42,6 @@ final class CoreFeedTests: XCTestCase {
         wait(2) { feed.terminals["t1"]?.title == "refetched" }
         XCTAssertTrue(feed.connected)
         XCTAssertEqual(feed.terminals["t1"]?.title, "refetched")
-    }
-
-    /// 状态没变（还是 working）、只是 status_ms 刷新了：开始时间不能跟着变
-    func testStateSinceIgnoresMsgUpdates() throws {
-        let feed = CoreFeed(hcPath: try fakeHC())
-        self.feed = feed
-        feed.start()
-        wait(2) { feed.terminals["t1"]?.title == "refetched" }
-        XCTAssertEqual(feed.terminals["t1"]?.statusMs, 5000)
-        XCTAssertEqual(feed.stateSince["t1"], Date(timeIntervalSince1970: 1))
-    }
-
-    /// 状态真的变了（working → idle）：开始时间记成看到变化的那一刻
-    func testStateSinceResetsOnTransition() throws {
-        setenv("FAKE_HC_GET_STATE", "idle", 1)
-        let feed = CoreFeed(hcPath: try fakeHC())
-        self.feed = feed
-        let before = Date()
-        feed.start()
-        wait(2) { feed.terminals["t1"]?.status?.state == "idle" }
-        let since = try XCTUnwrap(feed.stateSince["t1"])
-        XCTAssertGreaterThanOrEqual(since, before)
     }
 
     func testRestartsAfterExit() throws {

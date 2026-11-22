@@ -32,7 +32,7 @@ struct TaskListView: View {
 
     @ViewBuilder
     private var content: some View {
-        let tasks = prefs.filter.apply(classify(Array(feed.terminals.values), since: feed.stateSince))
+        let tasks = prefs.filter.apply(classify(Array(feed.terminals.values)))
         if !feed.connected {
             CapsuleLabel(text: "Herdr · 未连接", symbol: "bolt.horizontal.circle", tint: .secondary)
         } else if tasks.isEmpty {

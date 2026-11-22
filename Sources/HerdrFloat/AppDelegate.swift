@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func visibleTasks() -> [AgentTask] {
-        prefs.filter.apply(classify(Array(feed.terminals.values), since: feed.stateSince))
+        prefs.filter.apply(classify(Array(feed.terminals.values)))
     }
 
     private func refresh() {

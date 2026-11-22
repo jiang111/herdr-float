@@ -7,9 +7,6 @@ import Foundation
 public final class CoreFeed: ObservableObject {
     @Published public private(set) var terminals: [String: Terminal] = [:]
     @Published public private(set) var connected = false
-    /// 每个终端进入当前状态（working / blocked / idle…）的时刻，状态变了才更新。
-    /// 第一次见到的终端没法知道真实开始时间，只能先用 status_ms。
-    @Published public private(set) var stateSince: [String: Date] = [:]
     public var backoff: [TimeInterval] = [1, 2, 4, 8, 16, 30]
 
     private let hcOverride: String?
@@ -108,10 +105,7 @@ public final class CoreFeed: ObservableObject {
     private func handle(_ line: FeedLine) {
         switch line {
         case let .snapshot(_, list):
-            let fresh = list.reduce(into: [String: Terminal]()) { $0[$1.address] = $1 }
-            stateSince = stateSince.filter { fresh[$0.key] != nil }
-            for terminal in list { track(terminal) }
-            terminals = fresh
+            terminals = list.reduce(into: [:]) { $0[$1.address] = $1 }
             connected = true
             attempt = 0
         case .heartbeat:
@@ -119,7 +113,6 @@ public final class CoreFeed: ObservableObject {
         case let .event(type, address, _):
             if type == "removed" {
                 terminals[address] = nil
-                stateSince[address] = nil
             } else {
                 refresh(address)
             }
@@ -156,23 +149,8 @@ public final class CoreFeed: ObservableObject {
                   let terminal = try? JSONDecoder().decode(Terminal.self, from: data)
             else { return }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.track(terminal)
-                    self.terminals[address] = terminal
-                }
+                MainActor.assumeIsolated { self?.terminals[address] = terminal }
             }
-        }
-    }
-
-    /// 和旧数据比状态：变了记成现在，没见过就先用 status_ms，没变就不动。必须在写入 terminals 之前调用。
-    private func track(_ new: Terminal) {
-        guard let old = terminals[new.address] else {
-            stateSince[new.address] = new.statusDate ?? Date()
-            return
-        }
-        if old.status?.state != new.status?.state {
-            stateSince[new.address] = Date()
         }
     }
 }

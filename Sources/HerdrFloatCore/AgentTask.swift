@@ -21,10 +21,9 @@ public struct AgentTask: Equatable, Identifiable {
 
 /// 终端 → 要显示的任务，已排好序。
 /// 「刚完成」和 Herdr 自己的 done 同一口径：离开 working 后 turn 会加 1，你在 Herdr 里看过会把 herdr.seen 追上 turn。
-/// `since` 是调用方自己记下的「进入当前状态的时刻」（CoreFeed.stateSince），优先于 status_ms：
-/// status_ms 会随进度文字刷新，拿它算用时会每一步都从头算。
-public func classify(_ terminals: [Terminal], since: [String: Date] = [:]) -> [AgentTask] {
-    let tasks = terminals.compactMap { task(for: $0, since: since[$0.address]) }
+/// 用时取 status_ms：herdr-core 只在状态词（working / idle…）变化时更新它，进度文字变化不会刷新。
+public func classify(_ terminals: [Terminal]) -> [AgentTask] {
+    let tasks = terminals.compactMap(task(for:))
     return tasks.sorted { a, b in
         if a.kind != b.kind { return a.kind < b.kind }
         switch (a.since, b.since) {
@@ -37,7 +36,7 @@ public func classify(_ terminals: [Terminal], since: [String: Date] = [:]) -> [A
     }
 }
 
-private func task(for t: Terminal, since tracked: Date?) -> AgentTask? {
+private func task(for t: Terminal) -> AgentTask? {
     guard t.state == "live", t.labels["herdr.space"] != nil, let status = t.status else { return nil }
     let msg = status.msg?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let kind: TaskKind
@@ -66,7 +65,7 @@ private func task(for t: Terminal, since tracked: Date?) -> AgentTask? {
         iconKey: AppCatalog.iconKey(status.app),
         place: place,
         detail: detail,
-        since: tracked ?? t.statusDate
+        since: t.statusDate
     )
 }
 
