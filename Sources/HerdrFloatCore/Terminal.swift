@@ -43,6 +43,11 @@ public struct Terminal: Decodable, Equatable {
         self.title = title
     }
 
+    /// status_ms 换成 Date
+    public var statusDate: Date? {
+        statusMs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case address, state, status, turn, labels, title
         case statusMs = "status_ms"

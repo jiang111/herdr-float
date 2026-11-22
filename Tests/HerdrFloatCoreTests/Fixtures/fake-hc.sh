@@ -11,6 +11,7 @@ case "$1" in
     exec sleep 30
     ;;
   get)
-    echo '{"address":"t1","state":"live","status":{"state":"working","app":"claude-code"},"status_ms":1000,"turn":0,"labels":{"herdr.space":"sp1"},"title":"refetched"}'
+    # status_ms 变了（模拟进度文字更新），状态默认还是 working；FAKE_HC_GET_STATE 可改成别的状态
+    echo '{"address":"t1","state":"live","status":{"state":"'"${FAKE_HC_GET_STATE:-working}"'","app":"claude-code"},"status_ms":5000,"turn":0,"labels":{"herdr.space":"sp1"},"title":"refetched"}'
     ;;
 esac
