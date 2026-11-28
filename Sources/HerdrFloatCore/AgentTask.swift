@@ -10,15 +10,15 @@ public enum TaskKind: Int, Comparable, CaseIterable {
     /// 菜单里用的全称
     public var label: String {
         switch self {
-        case .blocked: return "等你处理"
-        case .working: return "进行中"
-        case .finished: return "刚完成"
+        case .blocked: return tr("等你处理")
+        case .working: return tr("进行中")
+        case .finished: return tr("刚完成")
         }
     }
 
     /// 顶栏计数、迷你胶囊里用的短称
     public var shortLabel: String {
-        self == .blocked ? "等你" : label
+        self == .blocked ? tr("等你") : label
     }
 
     /// SF Symbol（悬浮窗里的「进行中」用系统转圈，不用这个）
@@ -35,7 +35,7 @@ public enum TaskKind: Int, Comparable, CaseIterable {
 public func elapsedText(_ task: AgentTask, now: Date) -> String {
     guard let since = task.since else { return "" }
     let text = formatElapsed(now.timeIntervalSince(since))
-    return task.kind == .finished ? "\(text)前" : text
+    return task.kind == .finished ? tr("%@前", text) : text
 }
 
 /// 悬浮窗里的一行。
@@ -75,15 +75,15 @@ private func task(for t: Terminal) -> AgentTask? {
     case "blocked":
         kind = .blocked
         let reason = blockedReason(status.kind)
-        detail = msg.isEmpty ? reason : "\(reason)：\(msg)"
+        detail = msg.isEmpty ? reason : tr("%1$@：%2$@", reason, msg)
     case "working":
         kind = .working
-        detail = msg.isEmpty ? "正在运行" : msg
+        detail = msg.isEmpty ? tr("正在运行") : msg
     default:
         let seen = t.labels["herdr.seen"].flatMap { Int($0) } ?? 0
         guard t.turn > seen else { return nil }
         kind = .finished
-        detail = msg.isEmpty ? "已完成" : msg
+        detail = msg.isEmpty ? tr("已完成") : msg
     }
     let place = [t.labels["where"], t.title, t.address]
         .compactMap { $0 }
@@ -101,9 +101,9 @@ private func task(for t: Terminal) -> AgentTask? {
 
 private func blockedReason(_ kind: String?) -> String {
     switch kind {
-    case "permission": return "要批准权限"
-    case "question": return "在问你问题"
-    case "auth": return "要登录"
-    default: return "在等你处理"
+    case "permission": return tr("要批准权限")
+    case "question": return tr("在问你问题")
+    case "auth": return tr("要登录")
+    default: return tr("在等你处理")
     }
 }

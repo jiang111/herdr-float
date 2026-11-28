@@ -17,7 +17,7 @@ swift scripts/make-icon.swift   # 重新生成 Resources/AppIcon.icns
 
 | Target | 内容 | 测试 |
 |---|---|---|
-| `HerdrFloatCore`（库） | 能单测的逻辑：事件行解析、终端→任务分类、过滤与计数、选屏/位置/吸附换算、超时提醒判定、透明度计算、`CoreFeed` 订阅 | `Tests/HerdrFloatCoreTests` |
+| `HerdrFloatCore`（库） | 能单测的逻辑：多语言查表（`L10n` / `tr()`）、事件行解析、终端→任务分类、过滤与计数、选屏/位置/吸附换算、超时提醒判定、透明度计算、`CoreFeed` 订阅 | `Tests/HerdrFloatCoreTests` |
 | `HerdrFloat`（可执行） | AppKit / SwiftUI 界面：`FloatPanel`、`TaskListView`、`StatusMenu`、`ScreenPlacer`、`HotKey`、`Jump`、`LoginItem`、`Preferences`、`AppDelegate` | 手工验证 |
 
 新逻辑能放进 Core 写成纯函数就放进去，并先写测试；界面层保持薄。
@@ -30,11 +30,12 @@ swift scripts/make-icon.swift   # 重新生成 Resources/AppIcon.icns
 ## 约定
 
 - SwiftPM tools 5.10、Swift 5 语言模式、macOS 14+，不引入第三方依赖
-- 注释、界面文案一律中文
-- 设置都存在 UserDefaults 的 `local.herdr-float` domain，由 `Preferences` 统一读写；位置由 `ScreenPlacer` 存（`targetScreenID` / `targetScreenName` / `offsets`）
+- 注释一律中文。界面文案走 Core 的 `tr()`，key 用中文原文（带参数时是位置参数格式串，如 `%1$@`、`%2$lld`），不要在界面里直接写字符串字面量
+- 多语言只有一张表：`Sources/HerdrFloatCore/Resources/<语言>.lproj/Localizable.strings`。加文案要给每种语言都补上，`L10nTests` 会查 key 集合、占位符、漏译。不做复数变格（用缩写单位绕开），要变格的句子得换 `.stringsdict`
+- 设置都存在 UserDefaults 的 `work.newtab.herdr-float` domain，由 `Preferences` 统一读写；位置由 `ScreenPlacer` 存（`targetScreenID` / `targetScreenName` / `offsets`）
 - `offsets` 的值是 `[x, y, 是否按右边缘, 是否按底边]`，编解码在 Core 的 `encodeOffset` / `decodeOffset`（兼容老的两元素、三元素格式）。按离得近的边记，靠右变宽往左长、靠下变高往上长
 - 任务状态的符号和文案在 Core 的 `TaskKind`（`label` / `shortLabel` / `symbolName`），颜色在 `KindStyle.swift`，别在界面里再写一份
-- 提交信息用中文 Conventional Commits
+- 提交信息用英文 Conventional Commits
 
 ## 坑（都是实测踩过的）
 
@@ -47,7 +48,7 @@ swift scripts/make-icon.swift   # 重新生成 Resources/AppIcon.icns
 - **关开机启动只删 plist，不要 `launchctl bootout`**：登录时拉起的进程就是这个 job，bootout 会把 App 当场杀掉。开启时也只写文件，不 bootstrap（会立刻再起一个实例）。
 - **鼠标悬停**：App 从不激活，tracking area 要用 `.activeAlways`；窗口出现在静止的指针下时系统不发 mouseEntered，`setVisible` 和 `fit` 里要自己补一次判断。悬停提示要开 `allowsToolTipsWhenApplicationIsInactive`。
 - **背景玻璃**：毛玻璃（`NSVisualEffectView`）和内容是兄弟视图，调玻璃浓淡不影响文字。容器保留一层 1% 的底色，背景调到 0 时空白处也能点和拖。
-- **`sharingType = .none`** 会让 `screencapture` 也截不到悬浮窗。截图验证界面前，先 `defaults write local.herdr-float hideWhenSharing -bool false` 再重启 App，验证完恢复。另外 macOS 15.4 起 ScreenCaptureKit 可能不认它，菜单里因此叫「尽量隐藏」，别承诺能挡住会议软件。
+- **`sharingType = .none`** 会让 `screencapture` 也截不到悬浮窗。截图验证界面前，先 `defaults write work.newtab.herdr-float hideWhenSharing -bool false` 再重启 App，验证完恢复。另外 macOS 15.4 起 ScreenCaptureKit 可能不认它，菜单里因此叫「尽量隐藏」，别承诺能挡住会议软件。
 - **removed 落在 100ms 合并窗口里**：要把排队中的刷新一起取消（`pending` 存的是 DispatchWorkItem），否则刷新回来会把终端复活。
 - **自动隐藏期间叫出再收起**：只结束「看一眼」，不能把 `hidden` 存成 true，否则之后有任务也不会自动出现。规则在 Core 的 `toggledVisibility` / `shouldShowPanel`，有单测。
 - 菜单打开期间是事件跟踪模式，Combine 的 `receive(on: RunLoop.main)` 要等菜单关了才送达。所以滑块改值时由 `StatusMenu.Actions.appearanceChanged` 同步调用 `refresh()`。

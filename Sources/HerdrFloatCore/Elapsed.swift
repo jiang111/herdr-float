@@ -6,7 +6,7 @@ public func formatElapsed(_ seconds: TimeInterval) -> String {
     let h = total / 3600
     let m = total % 3600 / 60
     let s = total % 60
-    if h > 0 { return "\(h)小时\(m)分" }
-    if m > 0 { return "\(m)分\(s)秒" }
-    return "\(s)秒"
+    if h > 0 { return tr("%1$lld小时%2$lld分", h, m) }
+    if m > 0 { return tr("%1$lld分%2$lld秒", m, s) }
+    return tr("%lld秒", s)
 }

@@ -42,9 +42,9 @@ struct TaskListView: View {
     private var content: some View {
         let tasks = prefs.filter.apply(classify(Array(feed.terminals.values)))
         if !feed.connected {
-            CapsuleLabel(text: "Herdr · 未连接", symbol: "bolt.horizontal.circle", tint: .secondary)
+            CapsuleLabel(text: "Herdr · \(tr("未连接"))", symbol: "bolt.horizontal.circle", tint: .secondary)
         } else if tasks.isEmpty {
-            CapsuleLabel(text: "Herdr · 空闲", symbol: "checkmark.circle", tint: .green)
+            CapsuleLabel(text: "Herdr · \(tr("空闲"))", symbol: "checkmark.circle", tint: .green)
         } else if prefs.style == .mini && !hover.inside {
             MiniCapsule(counts: countTasks(tasks))
         } else {
@@ -111,7 +111,7 @@ private struct Header: View {
                 if n > 0 {
                     HStack(spacing: 3) {
                         Circle().fill(kind.color).frame(width: 5, height: 5)
-                        Text("\(n) \(kind.shortLabel)")
+                        Text(tr("%1$lld %2$@", n, kind.shortLabel))
                             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

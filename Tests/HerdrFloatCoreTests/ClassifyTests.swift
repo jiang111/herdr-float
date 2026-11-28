@@ -2,6 +2,8 @@ import XCTest
 @testable import HerdrFloatCore
 
 final class ClassifyTests: XCTestCase {
+    override class func setUp() { L10n.language = "zh-Hans" }
+
     private func term(
         _ address: String,
         state: String? = "working",

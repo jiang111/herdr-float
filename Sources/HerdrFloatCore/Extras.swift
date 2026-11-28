@@ -23,7 +23,7 @@ public let blockedReminderMinutes = 5
 public let blockedReminderDelay = TimeInterval(blockedReminderMinutes * 60)
 
 public func blockedReminderTitle(appName: String) -> String {
-    "⚠️ \(appName) 等你处理超过 \(blockedReminderMinutes) 分钟"
+    tr("⚠️ %1$@ 等你处理超过 %2$lld 分钟", appName, blockedReminderMinutes)
 }
 
 /// 一次「卡住」的标识：同一终端再次卡住时 since 不同，算新的一次

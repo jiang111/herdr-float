@@ -3,6 +3,8 @@ import XCTest
 
 /// 第二轮审查的修复
 final class ReviewFixTests: XCTestCase {
+    override class func setUp() { L10n.language = "zh-Hans" }
+
     private let visible = CGRect(x: 0, y: 0, width: 1512, height: 944)
 
     // MARK: 显示 / 隐藏（自动隐藏下叫出再收起，不能把「手动隐藏」存下来）

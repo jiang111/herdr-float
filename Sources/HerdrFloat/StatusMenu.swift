@@ -33,7 +33,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             image?.isTemplate = true
             button.image = image
             button.imagePosition = .imageLeading
-            button.toolTip = "Herdr Float：单击显示/隐藏悬浮窗，右键打开菜单"
+            button.toolTip = tr("Herdr Float：单击显示/隐藏悬浮窗，右键打开菜单")
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -53,7 +53,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             title.append(NSAttributedString(string: " \(text.blocked)", attributes: [.font: font, .foregroundColor: TaskKind.blocked.nsColor]))
         }
         button.attributedTitle = title
-        button.setAccessibilityLabel("Herdr：\(counts.working) 个进行中，\(counts.blocked) 个等你处理")
+        button.setAccessibilityLabel(tr("Herdr：%1$lld 个进行中，%2$lld 个等你处理", counts.working, counts.blocked))
     }
 
     @objc private func clicked() {
@@ -74,8 +74,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addPanelSettings(to: menu)
         menu.addItem(.separator())
-        menu.addItem(entry("开机启动", state: loginItem.isEnabled, action: #selector(loginClicked)))
-        menu.addItem(NSMenuItem(title: "退出 Herdr Float", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(entry(tr("开机启动"), state: loginItem.isEnabled, action: #selector(loginClicked)))
+        menu.addItem(NSMenuItem(title: tr("退出 Herdr Float"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
         item.button?.performClick(nil)
     }
@@ -85,10 +85,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func addTasks(to menu: NSMenu) {
-        menu.addItem(NSMenuItem.sectionHeader(title: "任务"))
+        menu.addItem(NSMenuItem.sectionHeader(title: tr("任务")))
         let tasks = actions.tasks()
         if tasks.isEmpty {
-            let empty = NSMenuItem(title: "没有需要关注的任务", action: nil, keyEquivalent: "")
+            let empty = NSMenuItem(title: tr("没有需要关注的任务"), action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
             return
@@ -112,26 +112,26 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.addItem(row)
         }
         if tasks.count > maxMenuTasks {
-            let more = NSMenuItem(title: "还有 \(tasks.count - maxMenuTasks) 个，见悬浮窗", action: nil, keyEquivalent: "")
+            let more = NSMenuItem(title: tr("还有 %lld 个，见悬浮窗", tasks.count - maxMenuTasks), action: nil, keyEquivalent: "")
             more.isEnabled = false
             menu.addItem(more)
         }
     }
 
     private func addPanelSettings(to menu: NSMenu) {
-        let toggleItem = NSMenuItem(title: actions.isPanelShown() ? "隐藏悬浮窗" : "显示悬浮窗", action: #selector(toggleClicked), keyEquivalent: "h")
+        let toggleItem = NSMenuItem(title: actions.isPanelShown() ? tr("隐藏悬浮窗") : tr("显示悬浮窗"), action: #selector(toggleClicked), keyEquivalent: "h")
         toggleItem.keyEquivalentModifierMask = [.control, .option]
         toggleItem.target = self
         menu.addItem(toggleItem)
 
         // 样式
         let styleMenu = NSMenu()
-        for (style, label) in [(Preferences.Style.mini, "迷你（鼠标移上去展开）"), (.standard, "标准"), (.large, "大")] {
+        for (style, label) in [(Preferences.Style.mini, tr("迷你（鼠标移上去展开）")), (.standard, tr("标准")), (.large, tr("大"))] {
             let e = entry(label, state: prefs.style == style, action: #selector(styleClicked(_:)))
             e.representedObject = style.rawValue
             styleMenu.addItem(e)
         }
-        menu.addItem(submenu("样式", styleMenu))
+        menu.addItem(submenu(tr("样式"), styleMenu))
 
         // 显示在哪块屏
         let screensMenu = NSMenu()
@@ -142,7 +142,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             e.representedObject = NSNumber(value: screen.id)
             screensMenu.addItem(e)
         }
-        menu.addItem(submenu("显示在", screensMenu))
+        menu.addItem(submenu(tr("显示在"), screensMenu))
 
         // 显示哪些任务
         let filterMenu = NSMenu()
@@ -152,43 +152,47 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             e.tag = kind.rawValue
             filterMenu.addItem(e)
         }
-        menu.addItem(submenu("显示哪些任务", filterMenu))
+        menu.addItem(submenu(tr("显示哪些任务"), filterMenu))
 
         // 没有任务时
         let idleMenu = NSMenu()
-        for (behavior, label) in [(Preferences.IdleBehavior.capsule, "显示「空闲」胶囊"), (.autoHide, "自动隐藏悬浮窗")] {
+        for (behavior, label) in [(Preferences.IdleBehavior.capsule, tr("显示「空闲」胶囊")), (.autoHide, tr("自动隐藏悬浮窗"))] {
             let e = entry(label, state: prefs.idleBehavior == behavior, action: #selector(idleClicked(_:)))
             e.representedObject = behavior.rawValue
             idleMenu.addItem(e)
         }
-        menu.addItem(submenu("没有任务时", idleMenu))
+        menu.addItem(submenu(tr("没有任务时"), idleMenu))
 
         // 外观
         let appearanceMenu = NSMenu()
-        for (mode, label) in [(Preferences.Appearance.system, "跟随系统"), (.light, "浅色"), (.dark, "深色")] {
+        for (mode, label) in [(Preferences.Appearance.system, tr("跟随系统")), (.light, tr("浅色")), (.dark, tr("深色"))] {
             let e = entry(label, state: prefs.appearance == mode, action: #selector(appearanceClicked(_:)))
             e.representedObject = mode.rawValue
             appearanceMenu.addItem(e)
         }
-        menu.addItem(submenu("外观", appearanceMenu))
+        menu.addItem(submenu(tr("外观"), appearanceMenu))
 
-        menu.addItem(entry("把悬浮窗放回右上角", state: nil, action: #selector(resetClicked)))
+        menu.addItem(entry(tr("把悬浮窗放回右上角"), state: nil, action: #selector(resetClicked)))
         menu.addItem(.separator())
-        menu.addItem(submenu("透明度", opacityMenu()))
+        menu.addItem(submenu(tr("透明度"), opacityMenu()))
         // macOS 15.4 起，用 ScreenCaptureKit 的录屏 / 会议软件可能不认这个设置，没有公开 API 能完全挡住，所以叫「尽量」
-        menu.addItem(entry("截图和共享屏幕时尽量隐藏", state: prefs.hideWhenSharing, action: #selector(sharingClicked)))
+        menu.addItem(entry(tr("截图和共享屏幕时尽量隐藏"), state: prefs.hideWhenSharing, action: #selector(sharingClicked)))
     }
 
     /// 透明度：鼠标不在悬浮窗上时的两档 + 背景玻璃浓淡，拖动时悬浮窗实时变化
     private func opacityMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(note("鼠标不在悬浮窗上时："))
-        menu.addItem(slider("工作中", prefs.workingOpacity, minimumOpacity...1) { [weak self] in self?.prefs.workingOpacity = $0 })
-        menu.addItem(slider("空闲", prefs.idleOpacity, minimumOpacity...1) { [weak self] in self?.prefs.idleOpacity = $0 })
-        menu.addItem(note("鼠标移上去或有等你处理的任务时不透明"))
+        let font = NSFont.menuFont(ofSize: 13)
+        SliderMenuItemView.labelWidth = [tr("工作中"), tr("空闲"), tr("浓淡")]
+            .map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) + 4 }
+            .max() ?? 76
+        menu.addItem(note(tr("鼠标不在悬浮窗上时：")))
+        menu.addItem(slider(tr("工作中"), prefs.workingOpacity, minimumOpacity...1) { [weak self] in self?.prefs.workingOpacity = $0 })
+        menu.addItem(slider(tr("空闲"), prefs.idleOpacity, minimumOpacity...1) { [weak self] in self?.prefs.idleOpacity = $0 })
+        menu.addItem(note(tr("鼠标移上去或有等你处理的任务时不透明")))
         menu.addItem(.separator())
-        menu.addItem(note("背景毛玻璃（文字不跟着变淡）："))
-        menu.addItem(slider("浓淡", prefs.glassOpacity, 0...1) { [weak self] in self?.prefs.glassOpacity = $0 })
+        menu.addItem(note(tr("背景毛玻璃（文字不跟着变淡）：")))
+        menu.addItem(slider(tr("浓淡"), prefs.glassOpacity, 0...1) { [weak self] in self?.prefs.glassOpacity = $0 })
         return menu
     }
 
@@ -293,15 +297,19 @@ final class SliderMenuItemView: NSView {
     private let slider: NSSlider
     private let valueLabel = NSTextField(labelWithString: "")
     private let onChange: (Double) -> Void
+    /// 同一个菜单里各行名称的统一宽度，建菜单前由 StatusMenu 按最长的名称算好
+    static var labelWidth: CGFloat = 76
 
     init(label: String, value: Double, range: ClosedRange<Double>, onChange: @escaping (Double) -> Void) {
         self.onChange = onChange
         slider = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound, target: nil, action: nil)
-        super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 30))
         let name = NSTextField(labelWithString: label)
         name.font = .menuFont(ofSize: 13)
-        name.frame = NSRect(x: 20, y: 7, width: 76, height: 17)
-        slider.frame = NSRect(x: 98, y: 5, width: 128, height: 20)
+        // 名称宽度跟着文字走（各语言长短不一），同一个菜单里的几行用 labelWidth 对齐
+        let nameWidth = max(Self.labelWidth, ceil(name.intrinsicContentSize.width))
+        super.init(frame: NSRect(x: 0, y: 0, width: nameWidth + 204, height: 30))
+        name.frame = NSRect(x: 20, y: 7, width: nameWidth, height: 17)
+        slider.frame = NSRect(x: nameWidth + 22, y: 5, width: 128, height: 20)
         slider.isContinuous = true
         slider.controlSize = .small
         slider.target = self
@@ -309,12 +317,19 @@ final class SliderMenuItemView: NSView {
         valueLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         valueLabel.textColor = .secondaryLabelColor
         valueLabel.alignment = .right
-        valueLabel.frame = NSRect(x: 228, y: 7, width: 40, height: 17)
+        valueLabel.frame = NSRect(x: nameWidth + 152, y: 7, width: 40, height: 17)
+        // 阿拉伯语、希伯来语等从右往左的语言整行镜像
+        if NSApp.userInterfaceLayoutDirection == .rightToLeft {
+            for view in [name, slider, valueLabel] {
+                view.frame.origin.x = frame.width - view.frame.maxX
+            }
+            valueLabel.alignment = .left
+        }
         [name, slider, valueLabel].forEach(addSubview)
         updateLabel()
     }
 
-    required init?(coder: NSCoder) { fatalError("不支持") }
+    required init?(coder: NSCoder) { fatalError() }
 
     @objc private func changed() {
         let stepped = (slider.doubleValue * 20).rounded() / 20

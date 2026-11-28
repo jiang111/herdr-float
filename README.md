@@ -69,6 +69,10 @@ SIGN_IDENTITY="证书名或 SHA-1" bash scripts/install.sh   # 换签名证书
 - **截图和共享屏幕时尽量隐藏**：系统截图（`screencapture`、⌘⇧3/4）里看不到悬浮窗。macOS 15.4 起，用 ScreenCaptureKit 的录屏和会议软件可能仍然拍得到，系统没有公开的接口能完全挡住
 - **把悬浮窗放回右上角**、**开机启动**、**退出**
 
+### 语言
+
+界面跟随系统语言，支持 34 种：简体中文、繁体中文、英、日、韩、西、法、德、意、葡（巴西 / 葡萄牙）、俄、乌克兰、波兰、捷克、斯洛伐克、克罗地亚、匈牙利、罗马尼亚、希腊、荷兰、瑞典、丹麦、挪威、芬兰、加泰罗尼亚、土耳其、阿拉伯、希伯来、印地、泰、越南、印尼、马来语；其余语言显示英文。想单独给它指定语言：系统设置 → 通用 → 语言与地区 → 应用程序。除中英文外的译文由 AI 翻译，未经母语者校对。
+
 ## 工作原理
 
 Herdr 桌面版的终端和 agent 都跑在 herdr-core 里。Herdr Float 起一个 `hc events --json` 子进程订阅它的事件推送：先收到一份全部终端的快照，之后状态一变就推一条，然后用 `hc get <终端> --json` 拉这个终端的最新信息。
@@ -84,12 +88,12 @@ Herdr 桌面版的终端和 agent 都跑在 herdr-core 里。Herdr Float 起一�
 - **菜单栏看不到图标**：在「«」里，见上面「使用」一节
 - **截图里没有悬浮窗**：「截图和共享屏幕时尽量隐藏」默认是开的
 - **日志**：`log stream --predicate 'process == "HerdrFloat"'`，或者直接运行 `/Applications/Herdr\ Float.app/Contents/MacOS/HerdrFloat` 看终端输出
-- **设置存在哪**：`defaults read local.herdr-float`。删掉这个 domain 就恢复默认
+- **设置存在哪**：`defaults read work.newtab.herdr-float`。删掉这个 domain 就恢复默认
 
 ## 卸载
 
 ```bash
 pkill -x HerdrFloat
-rm -rf /Applications/Herdr\ Float.app ~/Library/LaunchAgents/local.herdr-float.plist
-defaults delete local.herdr-float
+rm -rf /Applications/Herdr\ Float.app ~/Library/LaunchAgents/work.newtab.herdr-float.plist
+defaults delete work.newtab.herdr-float
 ```
