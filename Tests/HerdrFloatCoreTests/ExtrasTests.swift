@@ -44,9 +44,17 @@ final class ExtrasTests: XCTestCase {
 
     // MARK: 图标
 
-    func testSvgCurrentColor() {
-        XCTAssertTrue(svgUsesCurrentColor(#"<svg stroke="currentColor"></svg>"#))
-        XCTAssertFalse(svgUsesCurrentColor(##"<svg fill="#D97757"></svg>"##))
+    func testSvgMonochrome() {
+        XCTAssertTrue(svgIsMonochrome(#"<svg stroke="currentColor"></svg>"#))
+        XCTAssertFalse(svgIsMonochrome(##"<svg fill="#D97757"></svg>"##))
+        // 完全没写颜色的（如 gemini.svg）默认是黑的，也要当模板图
+        XCTAssertTrue(svgIsMonochrome(#"<svg viewBox="0 0 24 24"><path d="M11 19Q12 21 12 24"/></svg>"#))
+        XCTAssertTrue(svgIsMonochrome(#"<svg fill="none"><path fill="black" d="M0 0"/></svg>"#))
+        // 渐变、rgb()、style 里写的颜色都算彩色
+        XCTAssertFalse(svgIsMonochrome(#"<svg><path fill="url(#g)"/></svg>"#))
+        XCTAssertFalse(svgIsMonochrome(#"<svg><path style="fill:rgb(1,2,3)"/></svg>"#))
+        // 有彩色又有 currentColor 的，按彩色原样画
+        XCTAssertFalse(svgIsMonochrome(##"<svg><path fill="currentColor"/><path fill="#F34E3F"/></svg>"##))
     }
 }
 

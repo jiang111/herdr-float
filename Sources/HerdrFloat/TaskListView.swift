@@ -189,7 +189,7 @@ private struct TaskRow: View {
     private var elapsed: String { elapsedText(task, now: now) }
 }
 
-/// 程序图标；单色图标（currentColor）当模板图，跟随文字颜色，深色下不会是黑的
+/// 程序图标；单色图标当模板图，跟随文字颜色，深色下不会是黑的
 private struct AgentIconView: View {
     let key: String
 
@@ -309,7 +309,7 @@ private struct CapsuleLabel: View {
 }
 
 /// Herdr 的程序图标：~/.config/herdr-app/icons/<key>.svg，找不到用 agent.svg。
-/// 用 currentColor 的单色图标标成模板图。
+/// 单色图标（没写彩色的）标成模板图。
 enum AgentIcon {
     private static var cache: [String: (image: NSImage, template: Bool)] = [:]
 
@@ -321,7 +321,7 @@ enum AgentIcon {
             let url = dir.appendingPathComponent("\(name).svg")
             if let image = NSImage(contentsOf: url) {
                 let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-                result = (image, svgUsesCurrentColor(text))
+                result = (image, svgIsMonochrome(text))
                 break
             }
         }

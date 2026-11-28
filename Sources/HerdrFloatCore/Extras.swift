@@ -41,9 +41,17 @@ public func dueReminders(_ tasks: [AgentTask], now: Date, after: TimeInterval, r
 
 // MARK: - 图标
 
-/// 单色图标（用 currentColor 着色）要当模板图渲染，否则在深色背景上是黑的
-public func svgUsesCurrentColor(_ svg: String) -> Bool {
-    svg.contains("currentColor")
+/// 单色图标要当模板图渲染（跟随文字颜色），否则在深色背景上是黑的。
+/// 没写任何彩色就算单色：只用 currentColor 的、完全没写颜色的（默认黑）、只写了黑色的都算。
+public func svgIsMonochrome(_ svg: String) -> Bool {
+    // fill / stroke / stop-color / color 后面跟着 #十六进制、rgb()、hsl() 或渐变引用 url()
+    let pattern = #"(?:fill|stroke|stop-color|color)\s*[:=]\s*["']?\s*(#[0-9a-fA-F]{3,8}|rgb|hsl|url\()"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+    let text = svg as NSString
+    let black: Set<String> = ["#000", "#000000"]
+    return !regex.matches(in: svg, range: NSRange(location: 0, length: text.length)).contains { match in
+        !black.contains(text.substring(with: match.range(at: 1)).lowercased())
+    }
 }
 
 // MARK: - 透明度

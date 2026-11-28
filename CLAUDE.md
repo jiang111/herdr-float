@@ -1,6 +1,6 @@
 # Herdr Float
 
-macOS 菜单栏 App，用全局悬浮窗显示 Herdr 里 agent 的任务状态。用户文档见 `README.md`，设计与计划见 `docs/superpowers/`。
+macOS 菜单栏 App，用全局悬浮窗显示 Herdr 里 agent 的任务状态。用户文档有两份，内容要同步改：`README.md`（英文，默认）和 `README.zh-CN.md`（中文）。设计与计划见 `docs/superpowers/`。
 
 ## 命令
 
@@ -9,6 +9,7 @@ swift build                # 编译
 swift test                 # 单元测试（XCTest，约 6 秒，CoreFeedTests 会起假 hc 子进程）
 bash scripts/install.sh    # 编 release → 拼 App（图标、版本号）→ Apple Development 证书签名 → 装到 /Applications → 重启
 swift scripts/make-icon.swift   # 重新生成 Resources/AppIcon.icns
+bash scripts/package.sh    # 打给别的 Mac 用的安装包 build/Herdr-Float-<版本>.zip（个人证书签名、未公证，对方要跑 xattr）
 ```
 
 改完代码先跑 `swift test`。界面相关的改动要 `install.sh` 装上后实际看一眼。
@@ -52,6 +53,15 @@ swift scripts/make-icon.swift   # 重新生成 Resources/AppIcon.icns
 - **removed 落在 100ms 合并窗口里**：要把排队中的刷新一起取消（`pending` 存的是 DispatchWorkItem），否则刷新回来会把终端复活。
 - **自动隐藏期间叫出再收起**：只结束「看一眼」，不能把 `hidden` 存成 true，否则之后有任务也不会自动出现。规则在 Core 的 `toggledVisibility` / `shouldShowPanel`，有单测。
 - 菜单打开期间是事件跟踪模式，Combine 的 `receive(on: RunLoop.main)` 要等菜单关了才送达。所以滑块改值时由 `StatusMenu.Actions.appearanceChanged` 同步调用 `refresh()`。
+
+## README 配图
+
+`docs/images/` 里是 `<种类>-<en|zh>-<light|dark>.webp`，README 用 `<picture>` 按深浅色切换。截图用的是演示数据，不要拿真实任务截图（仓库是公开的）。重截的做法：
+
+- 先退出真实 App（单实例检查会让后起的退出），再直接运行 `/Applications` 里的二进制，带 `CFFIXED_USER_HOME=<临时目录>`：`~/.local/bin/hc` 和图标目录都会落到临时目录里，放一个只发演示快照加心跳的假 `hc` 即可
+- UserDefaults 不受这个环境变量影响，设置用启动参数临时盖：`-AppleLanguages "(en)" -style large -appearance dark -offsets '<dict>…</dict>'`。只有字符串和 plist 类型的值能这样传，布尔和数字项（`hideWhenSharing`、透明度）传了会被当成字符串而失效
+- 窗口后面铺一块渐变底板窗口再按区域截，毛玻璃才有东西可透；单窗口截图（`screencapture -l`）是发灰的
+- 菜单这次没截成：对 AX 查到的菜单栏图标位置发 CGEvent 右键，菜单没弹出来，原因没查
 
 ## 手工验证
 
